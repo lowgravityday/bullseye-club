@@ -1,0 +1,51 @@
+// Offline support: the app shell is cached on install; fonts are cached the
+// first time they load. Bump VERSION whenever a file changes.
+const VERSION = 'bullseye-v2';
+const SHELL = [
+  './',
+  'index.html',
+  'css/style.css',
+  'js/app.js',
+  'js/stats.js',
+  'js/engine/game.js',
+  'js/engine/x01.js',
+  'js/engine/cricket.js',
+  'js/engine/checkout.js',
+  'manifest.webmanifest',
+  'icons/icon-180.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+// Network first, so updates show up as soon as you're online; the cache
+// answers when there's no connection (e.g. a basement bar).
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  const isFont = url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com');
+  if (url.origin !== self.location.origin && !isFont) return;
+
+  e.respondWith(
+    fetch(e.request, { cache: 'no-cache' })
+      .then((res) => {
+        if (res.ok || res.type === 'opaque') {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+  );
+});

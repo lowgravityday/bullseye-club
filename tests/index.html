@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Engine tests</title>
+<style>
+  body { font: 14px/1.5 -apple-system, sans-serif; padding: 16px; }
+  .pass { color: #1a7f37; } .fail { color: #b42318; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1 id="summary">Running…</h1>
+<ul id="out"></ul>
+<script type="module">
+import { replay } from '../js/engine/game.js';
+import { checkout } from '../js/engine/checkout.js';
+import { standings, headToHead, filterGames, regulars } from '../js/stats.js';
+
+const results = [];
+function test(name, fn) {
+  try { fn(); results.push([name, null]); }
+  catch (e) { results.push([name, e.message]); }
+}
+function eq(actual, expected, msg = '') {
+  const a = JSON.stringify(actual), b = JSON.stringify(expected);
+  if (a !== b) throw new Error(`${msg} expected ${b}, got ${a}`);
+}
+
+const S = (n) => ({ seg: n, mult: 1 });
+const D = (n) => ({ seg: n, mult: 2 });
+const T = (n) => ({ seg: n, mult: 3 });
+const MISS = { seg: 0, mult: 1 };
+const BULL = { seg: 25, mult: 2 };
+
+const x01 = (start, doubleOut = true, extra = {}) => ({
+  type: 'x01', start, doubleOut, doubleIn: false, players: ['A', 'B'], ...extra,
+});
+const cricket = (extra = {}) => ({ type: 'cricket', cutthroat: false, players: ['A', 'B'], ...extra });
+
+// ---- X01 ----
+test('x01: three darts subtract and pass the turn', () => {
+  const g = replay(x01(501), [T(20), T(20), T(20)]);
+  eq(g.state.scores, [321, 501]);
+  eq(g.current, 1);
+  eq(g.lastTurn.scored, 180);
+});
+
+test('x01: going below zero busts and restores the turn start', () => {
+  // A on 40: S20 (20 left) then T20 busts.
+  const g = replay(x01(40), [S(20), T(20)]);
+  eq(g.state.scores, [40, 40]);
+  eq(g.current, 1);
+  eq(g.lastTurn.bust, true);
+});
+
+test('x01 double out: finishing on a single busts', () => {
+  const g = replay(x01(40, true), [S(20), S(20)]);
+  eq(g.state.scores[0], 40);
+  eq(g.winner, null);
+});
+
+test('x01 double out: leaving 1 busts', () => {
+  const g = replay(x01(41, true), [D(20)]);
+  eq(g.state.scores[0], 41);
+  eq(g.lastTurn.bust, true);
+});
+
+test('x01 double out: finishing on a double wins', () => {
+  const g = replay(x01(40, true), [D(20)]);
+  eq(g.winner, 0);
+});
+
+test('x01 double out: bull counts as a double', () => {
+  const g = replay(x01(50, true), [BULL]);
+  eq(g.winner, 0);
+});
+
+test('x01 straight out: finishing on a single wins', () => {
+  const g = replay(x01(40, false), [S(20), S(20)]);
+  eq(g.winner, 0);
+});
+
+test('x01 straight out: leaving 1 is fine', () => {
+  const g = replay(x01(41, false), [D(20)]);
+  eq(g.state.scores[0], 1);
+  eq(g.lastTurn, null);
+});
+
+test('x01 double in: nothing counts until a double', () => {
+  const g = replay(x01(301, true, { doubleIn: true }), [T(20), D(10), S(5)]);
+  eq(g.state.scores[0], 301 - 20 - 5);
+});
+
+test('x01: bust keeps darts in stats but removes the points', () => {
+  const g = replay(x01(40), [S(10), T(20)]);
+  eq(g.stats[0], { darts: 2, scored: 0, turns: 1 });
+});
+
+test('x01: round advances after every player throws', () => {
+  const g = replay(x01(501), [MISS, MISS, MISS, MISS, MISS, MISS]);
+  eq(g.round, 2);
+  eq(g.current, 0);
+});
+
+// ---- Cricket ----
+test('cricket: a triple closes a number', () => {
+  const g = replay(cricket(), [T(20)]);
+  eq(g.state.marks[0][20], 3);
+  eq(g.state.points, [0, 0]);
+});
+
+test('cricket: extra marks score while an opponent is open', () => {
+  const g = replay(cricket(), [T(20), T(20)]);
+  eq(g.state.points, [60, 0]);
+});
+
+test('cricket: no points once everyone has closed the number', () => {
+  const g = replay(cricket(), [T(20), MISS, MISS, T(20), MISS, MISS, T(20)]);
+  eq(g.state.points, [0, 0]);
+});
+
+test('cricket: closing and scoring in one dart', () => {
+  const g = replay(cricket(), [D(19), T(19)]);
+  eq(g.state.marks[0][19], 3);
+  eq(g.state.points[0], 38);
+});
+
+test('cricket: bull is at most two marks', () => {
+  const g = replay(cricket(), [{ seg: 25, mult: 3 }]);
+  eq(g.state.marks[0][25], 2);
+});
+
+test('cricket: numbers outside 15-20 do nothing', () => {
+  const g = replay(cricket(), [T(14), S(1), D(7)]);
+  eq(g.state.marks[0], { 15: 0, 16: 0, 17: 0, 18: 0, 19: 0, 20: 0, 25: 0 });
+});
+
+test('cricket cut-throat: points go to open opponents', () => {
+  const g = replay(cricket({ cutthroat: true, players: ['A', 'B', 'C'] }), [T(20), D(20)]);
+  eq(g.state.points, [0, 40, 40]);
+});
+
+test('cricket: closing everything with the most points wins', () => {
+  const all = [T(20), T(19), T(18), MISS, MISS, MISS, T(17), T(16), T(15), MISS, MISS, MISS, BULL, BULL];
+  const g = replay(cricket(), all);
+  eq(g.winner, 0);
+});
+
+test('cricket: closing everything while behind does not win', () => {
+  const throws = [
+    MISS, MISS, MISS, T(20), T(20), T(20), // B scores 120 on 20s
+    T(20), T(19), T(18), MISS, MISS, MISS,
+    T(17), T(16), T(15), MISS, MISS, MISS,
+    BULL, S(25), // closes the bull exactly, no points
+  ];
+  const g = replay(cricket(), throws);
+  eq(g.state.points, [0, 120]);
+  eq(g.winner, null);
+});
+
+test('cricket: marks-per-round stats count marks', () => {
+  const g = replay(cricket(), [T(20), T(20), S(5)]);
+  eq(g.stats[0].scored, 6);
+});
+
+// ---- Checkout ----
+test('checkout: 170 is T20 T20 Bull', () => eq(checkout(170, 3, true), ['T20', 'T20', 'Bull']));
+test('checkout: 81 is T19 D12', () => eq(checkout(81, 3, true), ['T19', 'D12']));
+test('checkout: 40 is D20', () => eq(checkout(40, 3, true), ['D20']));
+test('checkout: 50 is Bull', () => eq(checkout(50, 1, true), ['Bull']));
+test('checkout: 169 has no double-out finish', () => eq(checkout(169, 3, true), null));
+test('checkout: 100 with one dart is impossible', () => eq(checkout(100, 1, true), null));
+test('checkout: straight out 180', () => eq(checkout(180, 3, false), ['T20', 'T20', 'T20']));
+test('checkout: straight out 7 with one dart', () => eq(checkout(7, 1, false), ['S7']));
+
+// ---- Leaderboard stats ----
+const games = [
+  { type: '501', players: ['Dad', 'Sam', 'Max'], winner: 'Dad' },
+  { type: '501', players: ['Dad', 'Sam'], winner: 'sam ' },
+  { type: 'cricket', players: ['Dad', 'Sam', 'Max'], winner: 'Max' },
+  { type: '301', players: ['Dad', 'Max'], winner: 'Dad' },
+];
+
+test('standings: wins, played and order', () => {
+  eq(standings(games).map((r) => [r.name, r.wins, r.played]), [['Dad', 2, 4], ['Max', 1, 3], ['Sam', 1, 3]]);
+});
+
+test('standings: names match ignoring case and spaces', () => {
+  eq(standings(games).length, 3);
+});
+
+test('head to head: winner beats each opponent', () => {
+  const h = headToHead(games);
+  const find = (x, y) => h.find((p) => p.a === x && p.b === y);
+  eq(find('Dad', 'Sam'), { a: 'Dad', b: 'Sam', aWins: 1, bWins: 1 });
+  eq(find('Dad', 'Max'), { a: 'Dad', b: 'Max', aWins: 2, bWins: 1 });
+  eq(find('Max', 'Sam'), { a: 'Max', b: 'Sam', aWins: 1, bWins: 0 });
+});
+
+test('filter by game type', () => {
+  eq(standings(filterGames(games, 'cricket')).map((r) => r.name)[0], 'Max');
+});
+
+test('regulars: most recent first, no repeats', () => {
+  eq(regulars(games), ['Dad', 'Max', 'Sam']);
+});
+
+const out = document.getElementById('out');
+let failed = 0;
+for (const [name, err] of results) {
+  const li = document.createElement('li');
+  li.className = err ? 'fail' : 'pass';
+  li.textContent = err ? `✗ ${name}: ${err}` : `✓ ${name}`;
+  out.appendChild(li);
+  if (err) failed++;
+}
+document.getElementById('summary').textContent =
+  failed ? `${failed} of ${results.length} failed` : `All ${results.length} passed`;
+window.testResults = { total: results.length, failed };
+</script>
+</body>
+</html>

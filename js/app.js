@@ -1,0 +1,542 @@
+import { replay, dartLabel, DARTS_PER_TURN } from './engine/game.js';
+import { TARGETS } from './engine/cricket.js';
+import { checkout } from './engine/checkout.js';
+import { standings, headToHead, filterGames, regulars, nameKey } from './stats.js';
+
+const STORAGE_KEY = 'bullseye-club-v1';
+const HISTORY_KEY = 'bullseye-club-history';
+const MAX_PLAYERS = 4;
+
+// ---------- State ----------
+// screen: 'setup' | 'play' | 'results' | 'leaders'
+// game: the config of the game in progress; throws: every dart thrown so far.
+const defaults = () => ({
+  screen: 'setup',
+  setup: {
+    type: '501',
+    doubleOut: true,
+    doubleIn: false,
+    cutthroat: false,
+    players: ['Player 1', 'Player 2'],
+  },
+  game: null,
+  throws: [],
+  mult: 1,
+  gameId: null,
+  boardType: 'all',
+  backTo: 'setup',
+});
+
+let app = load();
+
+// Finished games, kept apart from the game in progress so starting or
+// abandoning a game never touches the records.
+let history = loadHistory();
+
+function loadHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY));
+    if (Array.isArray(saved)) return saved;
+  } catch {}
+  return [];
+}
+
+function saveHistory() {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch {}
+}
+
+// Called when a game is won. Solo games aren't recorded: there's no one to beat.
+function recordWin(g) {
+  const game = app.game;
+  if (game.players.length < 2) return;
+  history = history.filter((h) => h.id !== app.gameId);
+  history.push({
+    id: app.gameId,
+    date: new Date().toISOString(),
+    type: game.type === 'cricket' ? 'cricket' : String(game.start),
+    players: game.players,
+    winner: game.players[g.winner],
+  });
+  saveHistory();
+}
+
+function unrecord() {
+  const before = history.length;
+  history = history.filter((h) => h.id !== app.gameId);
+  if (history.length !== before) saveHistory();
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && saved.setup) return { ...defaults(), ...saved };
+  } catch {}
+  return defaults();
+}
+
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(app)); } catch {}
+}
+
+function commit() {
+  save();
+  render();
+}
+
+// ---------- Helpers ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $app = document.getElementById('app');
+const $toast = document.getElementById('toast');
+let toastTimer;
+
+function toast(msg, kind = '') {
+  $toast.textContent = msg;
+  $toast.className = 'show ' + kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($toast.className = ''), 1600);
+}
+
+function gameTitle(g) {
+  if (g.type === 'cricket') return g.cutthroat ? 'Cut-throat Cricket' : 'Cricket';
+  return String(g.start);
+}
+
+function gameRules(g) {
+  if (g.type === 'cricket') return g.cutthroat ? 'Lowest points wins' : 'Highest points wins';
+  return [g.doubleIn ? 'Double in' : null, g.doubleOut ? 'Double out' : 'Straight out'].filter(Boolean).join(' · ');
+}
+
+function buildGame(setup) {
+  const players = setup.players.map((p, i) => p.trim() || `Player ${i + 1}`);
+  if (setup.type === 'cricket') return { type: 'cricket', cutthroat: setup.cutthroat, players };
+  return { type: 'x01', start: Number(setup.type), doubleOut: setup.doubleOut, doubleIn: setup.doubleIn, players };
+}
+
+// ---------- Actions ----------
+const actions = {
+  type(v) { app.setup.type = v; commit(); },
+  toggle(key) { app.setup[key] = !app.setup[key]; commit(); },
+  out(v) { app.setup.doubleOut = v === 'double'; commit(); },
+  cricketMode(v) { app.setup.cutthroat = v === 'cutthroat'; commit(); },
+  addPlayer() {
+    if (app.setup.players.length >= MAX_PLAYERS) return;
+    app.setup.players.push(`Player ${app.setup.players.length + 1}`);
+    commit();
+  },
+  addRegular(name) {
+    const players = app.setup.players;
+    if (players.some((p) => nameKey(p) === nameKey(name))) return;
+    // Fill a "Player N" placeholder first, otherwise pull up a new chair.
+    const spare = players.findIndex((p, i) => p.trim() === '' || p.trim() === `Player ${i + 1}`);
+    if (spare >= 0) players[spare] = name;
+    else if (players.length < MAX_PLAYERS) players.push(name);
+    else return toast("The table's full");
+    commit();
+  },
+  removePlayer(i) {
+    if (app.setup.players.length <= 1) return;
+    app.setup.players.splice(Number(i), 1);
+    commit();
+  },
+  start() {
+    app.game = buildGame(app.setup);
+    app.setup.players = [...app.game.players];
+    app.gameId = Date.now();
+    app.throws = [];
+    app.mult = 1;
+    app.screen = 'play';
+    commit();
+    toast(`${app.game.players[0]} to the oche`);
+  },
+  mult(v) { app.mult = app.mult === Number(v) ? 1 : Number(v); render(); },
+  hit(seg) { throwDart(Number(seg), app.mult); },
+  outer() { throwDart(25, 1); },
+  bull() { throwDart(25, 2); },
+  miss() { throwDart(0, 1); },
+  endTurn() {
+    const g = replay(app.game, app.throws);
+    for (let i = 0; i < g.dartsLeft; i++) app.throws.push({ seg: 0, mult: 1 });
+    afterThrow(g);
+  },
+  undo() {
+    if (!app.throws.length) return;
+    if (app.screen === 'results') unrecord();
+    app.throws.pop();
+    app.mult = 1;
+    app.screen = 'play';
+    commit();
+    toast('Dart taken back');
+  },
+  rematch() {
+    // Same table, next player breaks.
+    const players = [...app.game.players];
+    players.push(players.shift());
+    app.game = { ...app.game, players };
+    app.gameId = Date.now();
+    app.throws = [];
+    app.mult = 1;
+    app.screen = 'play';
+    commit();
+    toast(`${players[0]} to the oche`);
+  },
+  newGame() {
+    app.screen = 'setup';
+    app.game = null;
+    app.throws = [];
+    commit();
+  },
+  leaders() {
+    app.backTo = app.screen === 'leaders' ? app.backTo : app.screen;
+    app.screen = 'leaders';
+    commit();
+    $app.scrollTop = 0;
+  },
+  back() {
+    app.screen = app.game && app.backTo !== 'setup' ? app.backTo : 'setup';
+    commit();
+  },
+  boardType(v) { app.boardType = v; commit(); },
+  clearHistory() {
+    if (!confirm('Wipe the whole leaderboard? This can\'t be undone.')) return;
+    history = [];
+    saveHistory();
+    commit();
+  },
+  quit() {
+    if (confirm('Leave this game? The scores will be lost.')) actions.newGame();
+  },
+};
+
+function throwDart(seg, mult) {
+  const before = replay(app.game, app.throws);
+  if (before.winner !== null) return;
+  if (seg === 25 && mult === 3) mult = 2;
+  app.throws.push({ seg, mult });
+  app.mult = 1;
+  afterThrow(before);
+}
+
+function afterThrow(before) {
+  const g = replay(app.game, app.throws);
+  if (g.winner !== null) {
+    $toast.className = '';
+    recordWin(g);
+    app.screen = 'results';
+    commit();
+    return;
+  }
+  commit();
+  if (g.current !== before.current || g.round !== before.round) {
+    const last = g.lastTurn;
+    if (last && last.bust) toast('Bust! Back to the bar', 'bad');
+    else toast(`${app.game.players[g.current]} to the oche`);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const fn = actions[el.dataset.act];
+  if (fn) fn(el.dataset.v);
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-player]');
+  if (!el) return;
+  app.setup.players[Number(el.dataset.player)] = el.value;
+  save();
+});
+
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches('[data-player]')) e.target.select();
+});
+
+// ---------- Rendering ----------
+function render() {
+  if (app.screen === 'play' && app.game) $app.innerHTML = renderPlay();
+  else if (app.screen === 'results' && app.game) $app.innerHTML = renderResults();
+  else if (app.screen === 'leaders') $app.innerHTML = renderLeaders();
+  else $app.innerHTML = renderSetup();
+  $app.className = 'screen-' + app.screen;
+}
+
+const fan = `<div class="fan" aria-hidden="true"><span></span><svg viewBox="0 0 40 16"><path d="M20 15 L4 3 M20 15 L12 1 M20 15 L20 0 M20 15 L28 1 M20 15 L36 3" /><circle cx="20" cy="15" r="1.6"/></svg><span></span></div>`;
+
+const TROPHY = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 8h28v10c0 10-6 18-14 18S18 28 18 18z"/><path d="M18 12H8c0 8 4 13 11 14M46 12h10c0 8-4 13-11 14M32 36v10M22 56h20l-2-10H24z"/></svg>`;
+
+// left: 'quit' | 'back' | null; right: show the leaderboard button.
+function header(title, sub, left = null, right = false) {
+  return `<header class="marquee">
+    ${left === 'quit' ? `<button class="menu-btn" data-act="quit" aria-label="Leave game">✕</button>` : ''}
+    ${left === 'back' ? `<button class="menu-btn" data-act="back" aria-label="Back">‹</button>` : ''}
+    ${right ? `<button class="menu-btn right" data-act="leaders" aria-label="Leaderboard">${TROPHY}</button>` : ''}
+    <h1>${esc(title)}</h1>
+    ${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
+  </header>`;
+}
+
+function seg(name, options, value) {
+  return `<div class="segmented" role="group">${options
+    .map(([v, label]) => `<button class="${v === value ? 'on' : ''}" data-act="${name}" data-v="${v}" aria-pressed="${v === value}">${label}</button>`)
+    .join('')}</div>`;
+}
+
+function renderSetup() {
+  const s = app.setup;
+  const isX01 = s.type !== 'cricket';
+  const players = s.players
+    .map((name, i) => `<div class="player-row">
+        <span class="num">${i + 1}</span>
+        <input data-player="${i}" value="${esc(name)}" maxlength="14" autocomplete="off" autocapitalize="words" aria-label="Player ${i + 1} name">
+        ${s.players.length > 1 ? `<button class="remove" data-act="removePlayer" data-v="${i}" aria-label="Remove player ${i + 1}">✕</button>` : ''}
+      </div>`)
+    .join('');
+
+  const inGame = new Set(s.players.map(nameKey));
+  const regs = regulars(history).filter((n) => !inGame.has(nameKey(n)));
+  const regChips = regs.length
+    ? `<div class="regulars"><span class="lbl">Regulars</span>${regs
+        .map((n) => `<button class="chip" data-act="addRegular" data-v="${esc(n)}">+ ${esc(n)}</button>`)
+        .join('')}</div>`
+    : '';
+
+  return `${header('The Bullseye Club', 'Darts · Est. 1923', null, true)}
+  <section class="setup">
+    <h2>Choose your game</h2>
+    <div class="game-pick">
+      ${['301', '501', 'cricket'].map((t) => `<button class="${s.type === t ? 'on' : ''}" data-act="type" data-v="${t}">${t === 'cricket' ? 'Cricket' : t}</button>`).join('')}
+    </div>
+    ${isX01
+      ? `${seg('out', [['straight', 'Straight out'], ['double', 'Double out']], s.doubleOut ? 'double' : 'straight')}
+         <label class="check"><input type="checkbox" ${s.doubleIn ? 'checked' : ''} data-act="toggle" data-v="doubleIn"> Double in</label>`
+      : seg('cricketMode', [['standard', 'Standard'], ['cutthroat', 'Cut-throat']], s.cutthroat ? 'cutthroat' : 'standard')}
+    ${fan}
+    <h2>The players</h2>
+    <div class="players">${players}</div>
+    ${s.players.length < MAX_PLAYERS ? `<button class="add" data-act="addPlayer">+ Pull up a chair</button>` : ''}
+    ${regChips}
+    <div class="spacer"></div>
+    <button class="cta" data-act="start">Rack ’em up</button>
+  </section>`;
+}
+
+function playerCards(g, game, valueFn, subFn) {
+  return `<div class="cards n${game.players.length}">${game.players
+    .map((name, i) => `<div class="card ${i === g.current ? 'active' : ''}">
+        <div class="name">${esc(name)}</div>
+        <div class="val">${valueFn(i)}</div>
+        <div class="mini">${subFn(i)}</div>
+      </div>`)
+    .join('')}</div>`;
+}
+
+function dartSlots(g) {
+  const slots = [];
+  for (let i = 0; i < DARTS_PER_TURN; i++) {
+    const d = g.turnDarts[i];
+    slots.push(d ? `<span class="slot filled">${dartLabel(d)}</span>` : `<span class="slot"></span>`);
+  }
+  return slots.join('');
+}
+
+function lastTurnLine(g, game) {
+  const t = g.lastTurn;
+  if (!t) return '&nbsp;';
+  const darts = t.darts.map(dartLabel).join(' · ');
+  const tail = t.bust ? '<b class="bust">Bust</b>' : `<b>${t.scored}${game.type === 'cricket' ? ' marks' : ''}</b>`;
+  return `Last: ${esc(game.players[t.player])} — ${darts} — ${tail}`;
+}
+
+function modifierRow() {
+  return `<div class="mods">${[[1, 'Single'], [2, 'Double'], [3, 'Triple']]
+    .map(([v, l]) => `<button class="${app.mult === v ? 'on' : ''}" data-act="mult" data-v="${v}" aria-pressed="${app.mult === v}">${l}</button>`)
+    .join('')}</div>`;
+}
+
+function avg(st) {
+  return st.darts ? ((st.scored / st.darts) * 3).toFixed(1) : '–';
+}
+
+function renderPlay() {
+  const game = app.game;
+  const g = replay(game, app.throws);
+  return game.type === 'cricket' ? renderCricket(game, g) : renderX01(game, g);
+}
+
+function renderX01(game, g) {
+  const scores = g.state.scores;
+  const remaining = scores[g.current];
+  const opened = g.state.opened[g.current];
+  const hint = opened ? checkout(remaining, g.dartsLeft, game.doubleOut) : null;
+  const hintText = !opened ? 'Needs a double to start' : hint ? `Out: ${hint.join(' · ')}` : remaining <= (game.doubleOut ? 170 : 180) ? 'No out this turn' : '&nbsp;';
+
+  const nums = Array.from({ length: 20 }, (_, i) => `<button class="key" data-act="hit" data-v="${i + 1}">${i + 1}</button>`).join('');
+
+  return `${header(gameTitle(game), `Round ${g.round} · ${gameRules(game)}`, 'quit')}
+  <section class="play x01">
+    ${playerCards(g, game, (i) => scores[i], (i) => `Avg ${avg(g.stats[i])}`)}
+    <div class="up">
+      <div class="who">${esc(game.players[g.current])} to throw</div>
+      <div class="big">${remaining}</div>
+      <div class="hint">${hintText}</div>
+    </div>
+    <div class="turn">
+      ${dartSlots(g)}
+      <button class="end" data-act="endTurn">Next ›</button>
+    </div>
+    <div class="last">${lastTurnLine(g, game)}</div>
+    <div class="pad">
+      ${modifierRow()}
+      <div class="keys">${nums}</div>
+      <div class="row4">
+        <button class="key" data-act="outer">25</button>
+        <button class="key" data-act="bull">Bull</button>
+        <button class="key" data-act="miss">Miss</button>
+        <button class="key undo" data-act="undo">↶ Undo</button>
+      </div>
+    </div>
+  </section>`;
+}
+
+const MARK_SVG = [
+  '',
+  '<svg viewBox="0 0 24 24"><path d="M6 19 L18 5"/></svg>',
+  '<svg viewBox="0 0 24 24"><path d="M6 19 L18 5 M6 5 L18 19"/></svg>',
+  '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 17 L17 7 M7 7 L17 17"/></svg>',
+];
+
+function renderCricket(game, g) {
+  const { marks, points } = g.state;
+  const n = game.players.length;
+  const cols = `style="grid-template-columns: 64px repeat(${n}, minmax(0, 1fr))"`;
+
+  const head = `<div class="crow head" ${cols}><span></span>${game.players
+    .map((p, i) => `<span class="pname ${i === g.current ? 'active' : ''}">${esc(p)}<b>${points[i]}</b></span>`)
+    .join('')}</div>`;
+
+  const rows = TARGETS.map((t) => {
+    const dead = marks.every((m) => m[t] >= 3);
+    return `<div class="crow ${dead ? 'dead' : ''}" ${cols}>
+      <button class="target" data-act="hit" data-v="${t}">${t === 25 ? 'Bull' : t}</button>
+      ${marks.map((m, i) => `<span class="mark ${i === g.current ? 'active' : ''}">${MARK_SVG[m[t]]}</span>`).join('')}
+    </div>`;
+  }).join('');
+
+  return `${header(gameTitle(game), `Round ${g.round} · ${gameRules(game)}`, 'quit')}
+  <section class="play cricket">
+    <div class="board">${head}${rows}</div>
+    <div class="up small">
+      <div class="who">${esc(game.players[g.current])} to throw</div>
+    </div>
+    <div class="turn">
+      ${dartSlots(g)}
+      <button class="end" data-act="endTurn">Next ›</button>
+    </div>
+    <div class="last">${lastTurnLine(g, game)}</div>
+    <div class="pad">
+      ${modifierRow()}
+      <div class="row2">
+        <button class="key" data-act="miss">Miss</button>
+        <button class="key undo" data-act="undo">↶ Undo</button>
+      </div>
+    </div>
+  </section>`;
+}
+
+function renderResults() {
+  const game = app.game;
+  const g = replay(game, app.throws);
+  const winner = game.players[g.winner];
+  const isCricket = game.type === 'cricket';
+
+  const rows = game.players
+    .map((p, i) => {
+      const st = g.stats[i];
+      const main = isCricket ? g.state.points[i] : g.state.scores[i];
+      const closed = isCricket ? TARGETS.filter((t) => g.state.marks[i][t] >= 3).length + '/7' : st.darts;
+      return `<tr class="${i === g.winner ? 'win' : ''}"><td>${esc(p)}</td><td>${main}</td><td>${avg(st)}</td><td>${closed}</td></tr>`;
+    })
+    .join('');
+
+  return `${header('Last Call', gameTitle(game), null, true)}
+  <section class="results">
+    <div class="trophy">${TROPHY}</div>
+    <p class="kicker">The winner is</p>
+    <h2 class="winner">${esc(winner)}</h2>
+    <p class="toast-line">Drinks are on the house.</p>
+    ${fan}
+    <table class="stats">
+      <thead><tr><th>Player</th><th>${isCricket ? 'Points' : 'Left'}</th><th>${isCricket ? 'MPR' : 'Avg'}</th><th>${isCricket ? 'Closed' : 'Darts'}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="spacer"></div>
+    <button class="cta" data-act="rematch">Rematch</button>
+    <div class="row2">
+      <button class="ghost" data-act="newGame">New game</button>
+      <button class="ghost" data-act="undo">↶ Undo last dart</button>
+    </div>
+  </section>`;
+}
+
+const BOARD_TYPES = [['all', 'All'], ['301', '301'], ['501', '501'], ['cricket', 'Cricket']];
+const TYPE_NAMES = { 301: '301', 501: '501', cricket: 'Cricket' };
+
+function renderLeaders() {
+  const games = filterGames(history, app.boardType);
+  const table = standings(games);
+  const rivals = headToHead(games);
+  const recent = games.slice(-8).reverse();
+
+  const body = !games.length
+    ? `<div class="empty">
+        <p class="kicker">Nothing chalked up yet</p>
+        <p>Finish a game with two or more players and the result goes on the board here.</p>
+      </div>`
+    : `<h2>Standings</h2>
+      <table class="stats standings">
+        <thead><tr><th></th><th>Player</th><th>Wins</th><th>Played</th><th>Win %</th></tr></thead>
+        <tbody>${table
+          .map((r, i) => `<tr class="${i === 0 ? 'win' : ''}">
+            <td class="rank">${i + 1}</td><td>${esc(r.name)}</td><td>${r.wins}</td><td>${r.played}</td><td>${Math.round(r.rate * 100)}%</td>
+          </tr>`)
+          .join('')}</tbody>
+      </table>
+      ${fan}
+      <h2>Head to head</h2>
+      <div class="rivals">${rivals
+        .map((r) => {
+          const total = r.aWins + r.bWins;
+          const pct = Math.round((r.aWins / total) * 100);
+          return `<div class="rival">
+            <div class="names">
+              <span class="${r.aWins > r.bWins ? 'lead' : ''}">${esc(r.a)}</span>
+              <b>${r.aWins} – ${r.bWins}</b>
+              <span class="${r.bWins > r.aWins ? 'lead' : ''}">${esc(r.b)}</span>
+            </div>
+            <div class="bar"><i style="width:${pct}%"></i></div>
+          </div>`;
+        })
+        .join('')}</div>
+      ${fan}
+      <h2>Recent games</h2>
+      <ul class="recent">${recent
+        .map((g) => `<li>
+          <span class="when">${new Date(g.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+          <span class="what">${TYPE_NAMES[g.type]}</span>
+          <span class="who"><b>${esc(g.winner)}</b> beat ${esc(g.players.filter((p) => nameKey(p) !== nameKey(g.winner)).join(', '))}</span>
+        </li>`)
+        .join('')}</ul>
+      <button class="ghost clear" data-act="clearHistory">Wipe the board</button>`;
+
+  return `${header('Leaderboard', 'The house records', 'back')}
+  <section class="leaders">
+    <div class="segmented">${BOARD_TYPES.map(([v, l]) => `<button class="${app.boardType === v ? 'on' : ''}" data-act="boardType" data-v="${v}" aria-pressed="${app.boardType === v}">${l}</button>`).join('')}</div>
+    ${body}
+  </section>`;
+}
+
+render();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
