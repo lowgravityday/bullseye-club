@@ -14,7 +14,7 @@
 <script type="module">
 import { replay } from '../js/engine/game.js';
 import { checkout } from '../js/engine/checkout.js';
-import { standings, headToHead, filterGames, regulars, touchRoster, regularsFrom } from '../js/stats.js';
+import { standings, headToHead, filterGames, regulars, touchRoster, regularsFrom, personalBests } from '../js/stats.js';
 import { putSaved, removeSaved, summarize, MAX_SAVED } from '../js/saved.js';
 
 const results = [];
@@ -94,7 +94,7 @@ test('x01 double in: nothing counts until a double', () => {
 
 test('x01: bust keeps darts in stats but removes the points', () => {
   const g = replay(x01(40), [S(10), T(20)]);
-  eq(g.stats[0], { darts: 2, scored: 0, turns: 1 });
+  eq(g.stats[0], { darts: 2, scored: 0, turns: 1, best: 0, big: 0 });
 });
 
 test('x01: round advances after every player throws', () => {
@@ -223,6 +223,37 @@ test('regulars: a player who only started a game is included', () => {
 
 test('regulars: roster order wins over older finished games', () => {
   eq(regularsFrom(['Scott', 'Luke'], [{ players: ['Luke', 'Scott', 'Dean'], winner: 'Dean' }]), ['Scott', 'Luke', 'Dean']);
+});
+
+// ---- Best turns and personal bests ----
+test('stats: best turn and 180s are counted', () => {
+  const g = replay(x01(501), [T(20), T(20), T(20), MISS, MISS, MISS, S(20), S(5), S(1)]);
+  eq([g.stats[0].best, g.stats[0].big], [180, 1]);
+});
+
+test('stats: a bust turn is not a best turn', () => {
+  const g = replay(x01(100), [T(20), T(20)]);
+  eq([g.stats[0].best, g.stats[0].big], [0, 0]);
+});
+
+test('stats: nine-mark round in cricket', () => {
+  const g = replay(cricket(), [T(20), T(19), T(18)]);
+  eq([g.stats[0].best, g.stats[0].big], [9, 1]);
+});
+
+test('personal bests: averages, 180s, best out and MPR', () => {
+  const pb = personalBests([
+    { type: '501', winner: 'Luke', checkout: 100, players: ['Luke', 'Scott'],
+      stats: { Luke: { darts: 30, scored: 501, best: 180, big: 1 }, Scott: { darts: 30, scored: 300, best: 100, big: 0 } } },
+    { type: 'cricket', winner: 'Scott', players: ['Luke', 'Scott'],
+      stats: { Luke: { darts: 30, scored: 20, best: 6, big: 0 }, Scott: { darts: 30, scored: 30, best: 9, big: 1 } } },
+    { type: '301', winner: 'Dean', players: ['Dean', 'Luke'] }, // older game, no stats
+  ]);
+  const luke = pb.find((r) => r.name === 'Luke');
+  const scott = pb.find((r) => r.name === 'Scott');
+  eq([luke.avg.toFixed(1), luke.tons180, luke.bestOut, luke.mpr.toFixed(1)], ['50.1', 1, 100, '2.0']);
+  eq([scott.avg.toFixed(1), scott.bestOut, scott.mpr.toFixed(1), scott.nines], ['30.0', 0, '3.0', 1]);
+  eq(pb.some((r) => r.name === 'Dean'), false);
 });
 
 // ---- Saved games ----

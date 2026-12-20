@@ -9,7 +9,14 @@ export const DARTS_PER_TURN = 3;
 export function replay(config, throws) {
   const rules = RULES[config.type];
   const n = config.players.length;
-  const stats = config.players.map(() => ({ darts: 0, scored: 0, turns: 0 }));
+  // best: best single turn (points, or marks in cricket).
+  // big: maximum turns — 180s in 301/501, nine-mark rounds in cricket.
+  const BIG = config.type === 'cricket' ? 9 : 180;
+  const stats = config.players.map(() => ({ darts: 0, scored: 0, turns: 0, best: 0, big: 0 }));
+  const creditTurn = (p, scored) => {
+    stats[p].best = Math.max(stats[p].best, scored);
+    if (scored >= BIG) stats[p].big++;
+  };
 
   let state = rules.init(config, n);
   let turnStart = state;
@@ -24,6 +31,7 @@ export function replay(config, throws) {
   const endTurn = (bust) => {
     lastTurn = { player: current, darts: turnDarts, scored: bust ? 0 : turnScored, bust };
     stats[current].turns++;
+    if (!bust) creditTurn(current, turnScored);
     current = (current + 1) % n;
     if (current === 0) round++;
     dart = 0;
@@ -53,6 +61,7 @@ export function replay(config, throws) {
       winner = current;
       lastTurn = { player: current, darts: turnDarts, scored: turnScored, bust: false };
       stats[current].turns++;
+      creditTurn(current, turnScored);
       break;
     }
     if (++dart === DARTS_PER_TURN) endTurn(false);

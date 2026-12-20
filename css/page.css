@@ -1,0 +1,28 @@
+/* Plain reading pages (privacy policy, support) in the parlor colors. */
+:root { --felt: #0f2a22; --mahogany: #2a140d; --brass: #c9a24a; --brass-hi: #e6c46a; --cream: #f3e6c4; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--mahogany);
+  color: var(--cream);
+  font: 18px/1.55 Georgia, 'Times New Roman', serif;
+  -webkit-text-size-adjust: 100%;
+}
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 40px);
+  background: var(--felt);
+  min-height: 100vh;
+  border-left: 1px solid rgba(201,162,74,0.25);
+  border-right: 1px solid rgba(201,162,74,0.25);
+}
+h1 { margin: 6px 0 0; font-weight: normal; font-size: 30px; color: var(--brass-hi); letter-spacing: 0.03em; }
+h2 { margin: 28px 0 6px; font-size: 20px; color: var(--brass-hi); border-bottom: 1px solid rgba(201,162,74,0.4); padding-bottom: 4px; }
+h3 { margin: 18px 0 2px; font-size: 17px; }
+p, li { margin: 6px 0; }
+ul, ol { padding-left: 22px; }
+a { color: var(--brass-hi); }
+.meta { margin-top: 2px; font-style: italic; color: #e6d4a8; font-size: 16px; }
+.back { margin: 0; font-size: 16px; }
+.back a { text-decoration: none; }

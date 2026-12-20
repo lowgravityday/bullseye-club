@@ -1,7 +1,8 @@
 import { replay, dartLabel, DARTS_PER_TURN } from './engine/game.js';
 import { TARGETS } from './engine/cricket.js';
 import { checkout } from './engine/checkout.js';
-import { standings, headToHead, filterGames, regularsFrom, touchRoster, nameKey } from './stats.js';
+import { standings, headToHead, filterGames, regularsFrom, touchRoster, nameKey, personalBests } from './stats.js';
+import { prefs, setPref, play, haptic, keepAwake, unlockAudio, confetti, canVibrate, canKeepAwake } from './feedback.js';
 import { putSaved, removeSaved, summarize } from './saved.js';
 import { HOW_TO_PLAY, OPTION_HINTS } from './rules-text.js';
 
@@ -11,9 +12,10 @@ const SAVED_KEY = 'bullseye-club-saved';
 const HIDDEN_KEY = 'bullseye-club-hidden-regulars';
 const ROSTER_KEY = 'bullseye-club-roster';
 const MAX_PLAYERS = 4;
+const APP_VERSION = '1.0';
 
 // ---------- State ----------
-// screen: 'setup' | 'play' | 'results' | 'leaders'
+// screen: 'setup' | 'play' | 'results' | 'leaders' | 'settings'
 // game: the config of the game in progress; throws: every dart thrown so far.
 const defaults = () => ({
   screen: 'setup',
@@ -116,6 +118,11 @@ function recordWin(g) {
     type: game.type === 'cricket' ? 'cricket' : String(game.start),
     players: game.players,
     winner: game.players[g.winner],
+    stats: Object.fromEntries(game.players.map((p, i) => {
+      const { darts, scored, best, big } = g.stats[i];
+      return [p, { darts, scored, best, big }];
+    })),
+    checkout: game.type === 'cricket' ? null : g.lastTurn.scored,
   });
   saveHistory();
 }
@@ -232,6 +239,8 @@ const actions = {
     app.mult = 1;
     app.screen = 'play';
     commit();
+    play('undo');
+    haptic('light');
     toast('Dart taken back');
   },
   rematch() {
@@ -269,6 +278,25 @@ const actions = {
     history = [];
     saveHistory();
     commit();
+  },
+  settings() {
+    app.backTo = 'setup';
+    app.screen = 'settings';
+    commit();
+  },
+  pref(key) {
+    setPref(key, !prefs[key]);
+    if (key === 'sound' && prefs.sound) { unlockAudio(); play('hit'); }
+    if (key === 'haptics' && prefs.haptics) haptic('medium');
+    render();
+  },
+  askReset() { app.sheet = 'reset'; render(); },
+  resetAll() {
+    // Everything this app keeps on the device.
+    ['bullseye-club-v1', HISTORY_KEY, SAVED_KEY, HIDDEN_KEY, ROSTER_KEY, 'bullseye-club-prefs'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+    location.reload();
   },
   quit() { app.sheet = 'leave'; render(); },
   closeSheet() { app.sheet = null; app.sheetName = null; render(); },
@@ -330,6 +358,8 @@ function throwDart(seg, mult) {
   if (seg === 25 && mult === 3) mult = 2;
   app.throws.push({ seg, mult });
   app.mult = 1;
+  play(seg ? 'hit' : 'miss');
+  haptic('light');
   afterThrow(before);
 }
 
@@ -340,13 +370,27 @@ function afterThrow(before) {
     recordWin(g);
     app.screen = 'results';
     commit();
+    play('win');
+    haptic('success');
+    confetti(110);
     return;
   }
   commit();
   if (g.current !== before.current || g.round !== before.round) {
     const last = g.lastTurn;
-    if (last && last.bust) toast('Bust! Back to the bar', 'bad');
-    else toast(`${app.game.players[g.current]} to the oche`);
+    const isCricket = app.game.type === 'cricket';
+    if (last && last.bust) {
+      play('bust');
+      haptic('error');
+      toast('Bust! Back to the bar', 'bad');
+    } else if (last && last.scored >= (isCricket ? 9 : 180)) {
+      play('big');
+      haptic('success');
+      confetti(60);
+      toast(isCricket ? 'Nine marks! White horse!' : 'One hundred and eighty!', 'big');
+    } else {
+      toast(`${app.game.players[g.current]} to the oche`);
+    }
   }
 }
 
@@ -360,6 +404,8 @@ function cancelPress() {
   clearTimeout(pressTimer);
   pressTimer = null;
 }
+
+document.addEventListener('pointerdown', unlockAudio, { once: true });
 
 document.addEventListener('pointerdown', (e) => {
   const chip = e.target.closest('.chip[data-act="addRegular"]');
@@ -429,7 +475,9 @@ function render() {
   if (app.screen === 'play' && app.game) html = renderPlay();
   else if (app.screen === 'results' && app.game) html = renderResults();
   else if (app.screen === 'leaders') html = renderLeaders();
+  else if (app.screen === 'settings') html = renderSettings();
   else html = renderSetup();
+  if (app.sheet === 'reset' && app.screen === 'settings') html += renderResetSheet();
   if (app.sheet === 'leave' && app.screen === 'play') html += renderLeaveSheet();
   if (app.sheet === 'removeRegular' && app.screen !== 'play') html += renderRemoveRegularSheet();
 
@@ -437,11 +485,14 @@ function render() {
   $app.className = 'screen-' + app.screen;
   const section = $app.querySelector('section');
   if (section && keep) section.scrollTop = keep;
+  keepAwake(app.screen === 'play');
 }
 
 const fan = `<div class="fan" aria-hidden="true"><span></span><svg viewBox="0 0 40 16"><path d="M20 15 L4 3 M20 15 L12 1 M20 15 L20 0 M20 15 L28 1 M20 15 L36 3" /><circle cx="20" cy="15" r="1.6"/></svg><span></span></div>`;
 
 const TROPHY = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 8h28v10c0 10-6 18-14 18S18 28 18 18z"/><path d="M18 12H8c0 8 4 13 11 14M46 12h10c0 8-4 13-11 14M32 36v10M22 56h20l-2-10H24z"/></svg>`;
+
+const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>`;
 
 // Says "Home" when it goes to the setup screen, "Back" when it returns to a finished game.
 function backButton() {
@@ -456,6 +507,7 @@ function header(title, sub, left = null, right = false) {
   return `<header class="marquee${left === 'back' ? ' has-nav' : ''}">
     ${left === 'quit' ? `<button class="menu-btn" data-act="quit" aria-label="Leave game">✕</button>` : ''}
     ${left === 'back' ? backButton() : ''}
+    ${left === 'settings' ? `<button class="menu-btn" data-act="settings" aria-label="Settings">${GEAR}</button>` : ''}
     ${right ? `<button class="menu-btn right" data-act="leaders" aria-label="Leaderboard">${TROPHY}</button>` : ''}
     <h1>${esc(title)}</h1>
     ${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
@@ -484,6 +536,48 @@ function renderRemoveRegularSheet() {
       <button class="ghost" data-act="closeSheet">Cancel</button>
     </div>
   </div>`;
+}
+
+function renderResetSheet() {
+  return `<div class="sheet-backdrop" data-act="closeSheet">
+    <div class="sheet" role="alertdialog" aria-modal="true" aria-label="Erase all data" data-act="noop">
+      <h2>Erase everything?</h2>
+      <p>This deletes every game, the leaderboard, saved games, regulars and settings from this phone. It can’t be undone.</p>
+      <button class="cta danger" data-act="resetAll">Erase everything</button>
+      <button class="ghost" data-act="closeSheet">Cancel</button>
+    </div>
+  </div>`;
+}
+
+function toggleRow(key, label, note, available = true) {
+  const on = !!prefs[key];
+  return `<div class="setting">
+    <div class="setting-text">
+      <span class="setting-label">${label}</span>
+      <span class="setting-note">${available ? note : 'Works in the App Store version of the app.'}</span>
+    </div>
+    <button class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}" data-act="pref" data-v="${key}"><i></i></button>
+  </div>`;
+}
+
+function renderSettings() {
+  return `${header('Settings', 'House rules', 'back')}
+  <section class="settings">
+    <h2>Feel</h2>
+    <div class="setting-group">
+      ${toggleRow('sound', 'Sound effects', 'A thud for each dart, a buzzer on a bust and a fanfare for the winner.')}
+      ${toggleRow('haptics', 'Vibration', 'A tap you can feel with each dart, and a buzz on a bust or a win.', canVibrate())}
+      ${toggleRow('awake', 'Keep screen awake', 'Stops the phone going to sleep while a game is on.', canKeepAwake())}
+    </div>
+    ${fan}
+    <h2>Your privacy</h2>
+    <p class="about">Everything stays on this phone: names, scores, the leaderboard and saved games. The Bullseye Club has no accounts, no ads and no tracking, and it doesn’t send anything anywhere.</p>
+    <p class="links"><a href="privacy.html">Privacy policy</a> · <a href="support.html">Help and support</a></p>
+    ${fan}
+    <h2>About</h2>
+    <p class="about">The Bullseye Club, version ${APP_VERSION}. A scorekeeper for 301, 501 and cricket, for one to four players.</p>
+    <button class="ghost danger erase" data-act="askReset">Erase all data</button>
+  </section>`;
 }
 
 function renderSavedList() {
@@ -535,7 +629,7 @@ function renderSetup() {
         .join('')}</div>`
     : '';
 
-  return `${header('The Bullseye Club', 'Darts · Est. 1923', null, true)}
+  return `${header('The Bullseye Club', 'Darts · Est. 1923', 'settings', true)}
   <section class="setup">
     ${renderSavedList()}
     <div class="heading-row">
@@ -731,6 +825,25 @@ function renderLeaders() {
   const table = standings(games);
   const rivals = headToHead(games);
   const recent = games.slice(-8).reverse();
+  const bests = personalBests(games);
+  const f1 = (n) => (n == null ? '–' : n.toFixed(1));
+  const dash = (n) => (n ? n : '–');
+  const showX01 = app.boardType !== 'cricket';
+  const showCricket = app.boardType === 'cricket' || app.boardType === 'all';
+  const cols = [
+    ...(showX01 ? [['Avg', (r) => f1(r.avg)], ['180s', (r) => dash(r.tons180)], ['Best out', (r) => dash(r.bestOut)]] : []),
+    ...(showCricket ? [['MPR', (r) => f1(r.mpr)]] : []),
+    ...(app.boardType === 'cricket' ? [['Best rnd', (r) => dash(r.bestMarks)], ['9-mark', (r) => dash(r.nines)]] : []),
+  ];
+  const bestsHtml = bests.length
+    ? `${fan}
+      <h2>Personal bests</h2>
+      <table class="stats bests">
+        <thead><tr><th>Player</th>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead>
+        <tbody>${bests.map((r) => `<tr><td>${esc(r.name)}</td>${cols.map(([, f]) => `<td>${f(r)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+      <p class="table-note">Avg is points per three darts; MPR is cricket marks per round.</p>`
+    : '';
 
   const body = !games.length
     ? `<div class="empty">
@@ -746,6 +859,7 @@ function renderLeaders() {
           </tr>`)
           .join('')}</tbody>
       </table>
+      ${bestsHtml}
       ${fan}
       <h2>Head to head</h2>
       <div class="rivals">${rivals

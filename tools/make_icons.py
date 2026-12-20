@@ -67,6 +67,7 @@ def png(size, path, samples=3):
 
 if __name__ == '__main__':
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
-    for size in (180, 192, 512):
+    # 1024 is the App Store listing icon (no transparency, as Apple requires).
+    for size in (180, 192, 512, 1024):
         png(size, os.path.join(here, f'icon-{size}.png'))
         print('wrote', size)

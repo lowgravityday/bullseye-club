@@ -81,3 +81,47 @@ export function regularsFrom(roster, games) {
   }
   return [...seen.values()];
 }
+
+// Personal bests from finished games that carry per-player stats (games
+// played before stats were recorded are skipped). A game record's `stats` is
+// { [name]: { darts, scored, best, big } } and `checkout` is the winning
+// turn's score in 301/501.
+export function personalBests(games) {
+  const rows = new Map();
+  const row = (name) => {
+    const k = nameKey(name);
+    if (!rows.has(k)) {
+      rows.set(k, { name: name.trim(), x01Darts: 0, x01Scored: 0, bestTurn: 0, tons180: 0, bestOut: 0, crDarts: 0, crMarks: 0, bestMarks: 0, nines: 0 });
+    }
+    return rows.get(k);
+  };
+  for (const g of games) {
+    if (!g.stats) continue;
+    const cricket = g.type === 'cricket';
+    for (const [name, st] of Object.entries(g.stats)) {
+      const r = row(name);
+      if (cricket) {
+        r.crDarts += st.darts;
+        r.crMarks += st.scored;
+        r.bestMarks = Math.max(r.bestMarks, st.best);
+        r.nines += st.big;
+      } else {
+        r.x01Darts += st.darts;
+        r.x01Scored += st.scored;
+        r.bestTurn = Math.max(r.bestTurn, st.best);
+        r.tons180 += st.big;
+      }
+    }
+    if (!cricket && g.checkout) {
+      const w = row(g.winner);
+      w.bestOut = Math.max(w.bestOut, g.checkout);
+    }
+  }
+  return [...rows.values()]
+    .map((r) => ({
+      ...r,
+      avg: r.x01Darts ? (r.x01Scored / r.x01Darts) * 3 : null,
+      mpr: r.crDarts ? (r.crMarks / r.crDarts) * 3 : null,
+    }))
+    .sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1) || (b.mpr ?? -1) - (a.mpr ?? -1) || a.name.localeCompare(b.name));
+}

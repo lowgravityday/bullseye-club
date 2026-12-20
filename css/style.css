@@ -403,7 +403,7 @@ button {
 .results .row2 { margin-top: 10px; }
 
 /* Scrolling pages: let content overflow instead of squashing it. */
-.setup > *, .results > *, .leaders > * { flex-shrink: 0; }
+.setup > *, .results > *, .leaders > *, .settings > * { flex-shrink: 0; }
 .setup > .spacer, .results > .spacer { flex-shrink: 1; }
 
 /* ---------- Rules explanations ---------- */
@@ -606,6 +606,70 @@ button {
 .saved-card .go { font-size: 15px; font-style: italic; color: var(--oxblood); }
 .saved-card .resume:active { background: var(--cream-2); }
 .saved-card .del { width: 44px; flex: none; color: var(--mahogany-2); opacity: 0.6; border-left: 1px solid rgba(42,20,13,0.15); }
+
+/* ---------- Settings ---------- */
+.menu-btn[data-act="settings"] { display: flex; align-items: center; justify-content: center; }
+.menu-btn[data-act="settings"] path, .menu-btn[data-act="settings"] circle { fill: none; stroke: var(--brass-hi); stroke-width: 1.8; stroke-linecap: round; }
+.settings {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 18px calc(var(--safe-bottom) + 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.settings h2 { margin: 12px 0 8px; font-style: italic; font-weight: 500; font-size: 19px; color: var(--brass-hi); }
+.setting-group { display: flex; flex-direction: column; background: var(--cream); color: var(--ink); border: 1px solid var(--brass); border-radius: 6px; }
+.setting { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.setting + .setting { border-top: 1px solid rgba(42,20,13,0.15); }
+.setting-text { flex: 1; display: flex; flex-direction: column; }
+.setting-label { font-family: var(--numeral); font-weight: 600; font-size: 16px; }
+.setting-note { font-size: 15px; line-height: 1.3; color: var(--mahogany-2); }
+.switch {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: 16px;
+  background: #b9a98a;
+  transition: background 0.2s;
+}
+.switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  transition: transform 0.2s;
+}
+.switch.on { background: var(--oxblood); }
+.switch.on i { transform: translateX(20px); }
+.about { margin: 0; font-size: 17px; line-height: 1.4; color: var(--cream-2); }
+.links { margin: 10px 0 0; font-size: 17px; }
+.links a { color: var(--brass-hi); }
+.settings .erase { margin-top: 18px; }
+.table-note { margin: 6px 2px 0; font-size: 14px; font-style: italic; color: var(--cream-2); }
+.bests td, .bests th { text-align: center; }
+
+/* ---------- Celebrations ---------- */
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 30; }
+.confetti i {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(.25,.6,.5,1);
+  animation-fill-mode: forwards;
+}
+@keyframes confetti-fall {
+  to { transform: translate(var(--drift), 105vh) rotate(var(--spin)); opacity: 0.85; }
+}
+#toast.big { background: var(--brass); color: var(--ink); font-family: var(--display); letter-spacing: 0.05em; font-weight: 400; }
 
 /* ---------- Toast ---------- */
 #toast {

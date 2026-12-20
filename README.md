@@ -39,6 +39,12 @@ push changes, bump `VERSION` in `sw.js`.
 - `js/saved.js` — unfinished games. The ✕ during a game offers "Save for
   later", which stores the game's config and throws (up to 12 games, newest
   first); they're listed on the setup screen to resume or delete.
+- `js/feedback.js` — synthesized sound effects, vibration, keep-screen-awake
+  and confetti, each switchable in Settings. Vibration and keep-awake call
+  `window.webkit.messageHandlers.haptic` / `.keepAwake` when the app runs
+  inside a native iPhone wrapper (for the App Store version).
+- `privacy.html`, `support.html` — the privacy policy and support pages the
+  App Store listing links to.
 - `sw.js` — offline cache. Bump `VERSION` when shipping changes.
 - `tools/make_icons.py` — redraws the home-screen icons.
 
