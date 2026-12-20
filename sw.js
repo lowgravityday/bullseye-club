@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install; fonts are cached the
 // first time they load. Bump VERSION whenever a file changes.
-const VERSION = 'bullseye-v4';
+const VERSION = 'bullseye-v5';
 const SHELL = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const SHELL = [
   'js/app.js',
   'js/stats.js',
   'js/saved.js',
+  'js/rules-text.js',
   'js/engine/game.js',
   'js/engine/x01.js',
   'js/engine/cricket.js',

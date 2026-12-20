@@ -3,6 +3,7 @@ import { TARGETS } from './engine/cricket.js';
 import { checkout } from './engine/checkout.js';
 import { standings, headToHead, filterGames, regulars, nameKey } from './stats.js';
 import { putSaved, removeSaved, summarize } from './saved.js';
+import { HOW_TO_PLAY, OPTION_HINTS } from './rules-text.js';
 
 const STORAGE_KEY = 'bullseye-club-v1';
 const HISTORY_KEY = 'bullseye-club-history';
@@ -399,18 +400,24 @@ function renderSetup() {
     <div class="game-pick">
       ${['301', '501', 'cricket'].map((t) => `<button class="${s.type === t ? 'on' : ''}" data-act="type" data-v="${t}">${t === 'cricket' ? 'Cricket' : t}</button>`).join('')}
     </div>
+    <div class="howto">
+      <h3>${HOW_TO_PLAY[s.type].title}</h3>
+      <p>${HOW_TO_PLAY[s.type].text}</p>
+    </div>
     ${isX01
       ? `${seg('out', [['straight', 'Straight out'], ['double', 'Double out']], s.doubleOut ? 'double' : 'straight')}
-         <label class="check"><input type="checkbox" ${s.doubleIn ? 'checked' : ''} data-act="toggle" data-v="doubleIn"> Double in</label>`
-      : seg('cricketMode', [['standard', 'Standard'], ['cutthroat', 'Cut-throat']], s.cutthroat ? 'cutthroat' : 'standard')}
+         <p class="hint-text">${OPTION_HINTS[s.doubleOut ? 'double' : 'straight']}</p>
+         <label class="check"><input type="checkbox" ${s.doubleIn ? 'checked' : ''} data-act="toggle" data-v="doubleIn"> Double in</label>
+         <p class="hint-text">${OPTION_HINTS.doubleIn}</p>`
+      : `${seg('cricketMode', [['standard', 'Standard'], ['cutthroat', 'Cut-throat']], s.cutthroat ? 'cutthroat' : 'standard')}
+         <p class="hint-text">${OPTION_HINTS[s.cutthroat ? 'cutthroat' : 'standard']}</p>`}
     ${fan}
     <h2>The players</h2>
     <div class="players">${players}</div>
     ${s.players.length < MAX_PLAYERS ? `<button class="add" data-act="addPlayer">+ Pull up a chair</button>` : ''}
     ${regChips}
-    <div class="spacer"></div>
-    <button class="cta" data-act="start">Rack ’em up</button>
-  </section>`;
+  </section>
+  <footer class="setup-foot"><button class="cta" data-act="start">Rack ’em up</button></footer>`;
 }
 
 function playerCards(g, game, valueFn, subFn) {
