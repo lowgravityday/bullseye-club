@@ -317,11 +317,19 @@ const fan = `<div class="fan" aria-hidden="true"><span></span><svg viewBox="0 0 
 
 const TROPHY = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 8h28v10c0 10-6 18-14 18S18 28 18 18z"/><path d="M18 12H8c0 8 4 13 11 14M46 12h10c0 8-4 13-11 14M32 36v10M22 56h20l-2-10H24z"/></svg>`;
 
+// Says "Home" when it goes to the setup screen, "Back" when it returns to a finished game.
+function backButton() {
+  const label = app.game && app.backTo === 'results' ? 'Back' : 'Home';
+  return `<button class="nav-btn" data-act="back">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg>${label}
+  </button>`;
+}
+
 // left: 'quit' | 'back' | null; right: show the leaderboard button.
 function header(title, sub, left = null, right = false) {
-  return `<header class="marquee">
+  return `<header class="marquee${left === 'back' ? ' has-nav' : ''}">
     ${left === 'quit' ? `<button class="menu-btn" data-act="quit" aria-label="Leave game">✕</button>` : ''}
-    ${left === 'back' ? `<button class="menu-btn" data-act="back" aria-label="Back">‹</button>` : ''}
+    ${left === 'back' ? backButton() : ''}
     ${right ? `<button class="menu-btn right" data-act="leaders" aria-label="Leaderboard">${TROPHY}</button>` : ''}
     <h1>${esc(title)}</h1>
     ${sub ? `<p class="sub">${esc(sub)}</p>` : ''}

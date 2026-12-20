@@ -409,7 +409,29 @@ button {
 .menu-btn.right { left: auto; right: 10px; display: flex; align-items: center; justify-content: center; }
 .menu-btn svg { width: 20px; height: 20px; }
 .menu-btn path { fill: none; stroke: var(--brass-hi); stroke-width: 3.5; stroke-linejoin: round; }
-.menu-btn[data-act="back"] { font-size: 26px; line-height: 1; padding-bottom: 3px; }
+.nav-btn {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  height: 38px;
+  padding: 0 14px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--brass);
+  border-radius: 19px;
+  background: var(--mahogany-2);
+  color: var(--brass-hi);
+  font-family: var(--numeral);
+  font-size: 16px;
+  font-weight: 600;
+}
+.marquee.has-nav { padding-left: 96px; padding-right: 96px; }
+.marquee.has-nav h1 { font-size: clamp(18px, 5.6vw, 24px); white-space: nowrap; }
+.nav-btn svg { width: 20px; height: 20px; }
+.nav-btn path { fill: none; stroke: var(--brass-hi); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nav-btn:active { background: var(--brass); color: var(--ink); }
+.nav-btn:active path { stroke: var(--ink); }
 
 /* ---------- Regulars ---------- */
 .regulars { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
