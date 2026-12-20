@@ -223,6 +223,7 @@ button {
   user-select: text;
 }
 .player-row input:focus { outline: none; }
+.player-row input::placeholder { color: rgba(42,20,13,0.4); font-style: italic; }
 .player-row .remove { width: 36px; height: 36px; color: var(--mahogany-2); opacity: 0.6; font-size: 15px; }
 .add {
   margin-top: 8px;

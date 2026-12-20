@@ -22,7 +22,7 @@ const defaults = () => ({
     doubleOut: true,
     doubleIn: false,
     cutthroat: false,
-    players: ['Player 1', 'Player 2'],
+    players: ['', ''],
   },
   game: null,
   throws: [],
@@ -166,6 +166,9 @@ function gameRules(g) {
   return [g.doubleIn ? 'Double in' : null, g.doubleOut ? 'Double out' : 'Straight out'].filter(Boolean).join(' · ');
 }
 
+// "Player 3" and blanks are seat placeholders, not real names.
+const isDefaultName = (name) => !name.trim() || /^player \d+$/i.test(name.trim());
+
 function buildGame(setup) {
   const players = setup.players.map((p, i) => p.trim() || `Player ${i + 1}`);
   if (setup.type === 'cricket') return { type: 'cricket', cutthroat: setup.cutthroat, players };
@@ -180,14 +183,17 @@ const actions = {
   cricketMode(v) { app.setup.cutthroat = v === 'cutthroat'; commit(); },
   addPlayer() {
     if (app.setup.players.length >= MAX_PLAYERS) return;
-    app.setup.players.push(`Player ${app.setup.players.length + 1}`);
+    app.setup.players.push('');
     commit();
+    // Straight into the new name field, keyboard up, nothing to delete.
+    const input = $app.querySelector(`[data-player="${app.setup.players.length - 1}"]`);
+    if (input) input.focus();
   },
   addRegular(name) {
     const players = app.setup.players;
     if (players.some((p) => nameKey(p) === nameKey(name))) return;
     // Fill a "Player N" placeholder first, otherwise pull up a new chair.
-    const spare = players.findIndex((p, i) => p.trim() === '' || p.trim() === `Player ${i + 1}`);
+    const spare = players.findIndex((p) => isDefaultName(p));
     if (spare >= 0) players[spare] = name;
     else if (players.length < MAX_PLAYERS) players.push(name);
     else return toast("The table's full");
@@ -396,8 +402,21 @@ document.addEventListener('input', (e) => {
   save();
 });
 
+// Return/Done closes the keyboard.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('[data-player]')) e.target.blur();
+});
+
+// A seat still called "Player 2" (from an older version, or a finished game
+// with an unnamed seat) empties when tapped, so you can type straight away.
 document.addEventListener('focusin', (e) => {
-  if (e.target.matches('[data-player]')) e.target.select();
+  const el = e.target;
+  if (!el.matches('[data-player]')) return;
+  if (isDefaultName(el.value)) {
+    el.value = '';
+    app.setup.players[Number(el.dataset.player)] = '';
+    save();
+  }
 });
 
 // ---------- Rendering ----------
@@ -500,7 +519,7 @@ function renderSetup() {
   const players = s.players
     .map((name, i) => `<div class="player-row">
         <span class="num">${i + 1}</span>
-        <input data-player="${i}" value="${esc(name)}" maxlength="14" autocomplete="off" autocapitalize="words" aria-label="Player ${i + 1} name">
+        <input data-player="${i}" value="${isDefaultName(name) ? '' : esc(name)}" placeholder="Player ${i + 1}" maxlength="14" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Player ${i + 1} name">
         ${s.players.length > 1 ? `<button class="remove" data-act="removePlayer" data-v="${i}" aria-label="Remove player ${i + 1}">✕</button>` : ''}
       </div>`)
     .join('');
