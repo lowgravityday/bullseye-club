@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install; fonts are cached the
 // first time they load. Bump VERSION whenever a file changes.
-const VERSION = 'bullseye-v6';
+const VERSION = 'bullseye-v7';
 const SHELL = [
   './',
   'index.html',
@@ -39,15 +39,29 @@ self.addEventListener('fetch', (e) => {
   const isFont = url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com');
   if (url.origin !== self.location.origin && !isFont) return;
 
+  // Page loads go to the network untouched (Safari is strict about altering
+  // a navigation request); files are revalidated so updates show up quickly.
+  const isPage = e.request.mode === 'navigate';
+  const network = isPage ? fetch(e.request) : fetch(e.request, { cache: 'no-cache' });
+
   e.respondWith(
-    fetch(e.request, { cache: 'no-cache' })
+    network
       .then((res) => {
-        if (res.ok || res.type === 'opaque') {
+        if ((res.ok && !res.redirected) || res.type === 'opaque') {
           const copy = res.clone();
           caches.open(VERSION).then((c) => c.put(e.request, copy));
         }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .catch(async () => {
+        // Offline: answer from the cache, and never leave the page with nothing.
+        const hit = await caches.match(e.request, { ignoreSearch: true });
+        if (hit) return hit;
+        if (isPage) {
+          const shell = (await caches.match('index.html')) || (await caches.match('./'));
+          if (shell) return shell;
+        }
+        return Response.error();
+      })
   );
 });
