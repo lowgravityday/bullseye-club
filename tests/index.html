@@ -14,7 +14,7 @@
 <script type="module">
 import { replay } from '../js/engine/game.js';
 import { checkout } from '../js/engine/checkout.js';
-import { standings, headToHead, filterGames, regulars } from '../js/stats.js';
+import { standings, headToHead, filterGames, regulars, touchRoster, regularsFrom } from '../js/stats.js';
 import { putSaved, removeSaved, summarize, MAX_SAVED } from '../js/saved.js';
 
 const results = [];
@@ -204,6 +204,25 @@ test('filter by game type', () => {
 
 test('regulars: most recent first, no repeats', () => {
   eq(regulars(games), ['Dad', 'Max', 'Sam']);
+});
+
+// ---- Roster (Regulars) ----
+test('roster: starting a game puts its players first, no repeats', () => {
+  let r = touchRoster([], ['Luke', 'Scott']);
+  r = touchRoster(r, ['Dean', 'luke ']);
+  eq(r, ['Dean', 'luke', 'Scott']);
+});
+
+test('roster: placeholder names are skipped', () => {
+  eq(touchRoster([], ['Player 1', 'Grandpa', 'player 3', '  ']), ['Grandpa']);
+});
+
+test('regulars: a player who only started a game is included', () => {
+  eq(regularsFrom(['Newbie'], [{ players: ['Luke', 'Scott'], winner: 'Luke' }]), ['Newbie', 'Luke', 'Scott']);
+});
+
+test('regulars: roster order wins over older finished games', () => {
+  eq(regularsFrom(['Scott', 'Luke'], [{ players: ['Luke', 'Scott', 'Dean'], winner: 'Dean' }]), ['Scott', 'Luke', 'Dean']);
 });
 
 // ---- Saved games ----

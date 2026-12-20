@@ -1,7 +1,7 @@
 import { replay, dartLabel, DARTS_PER_TURN } from './engine/game.js';
 import { TARGETS } from './engine/cricket.js';
 import { checkout } from './engine/checkout.js';
-import { standings, headToHead, filterGames, regulars, nameKey } from './stats.js';
+import { standings, headToHead, filterGames, regularsFrom, touchRoster, nameKey } from './stats.js';
 import { putSaved, removeSaved, summarize } from './saved.js';
 import { HOW_TO_PLAY, OPTION_HINTS } from './rules-text.js';
 
@@ -9,6 +9,7 @@ const STORAGE_KEY = 'bullseye-club-v1';
 const HISTORY_KEY = 'bullseye-club-history';
 const SAVED_KEY = 'bullseye-club-saved';
 const HIDDEN_KEY = 'bullseye-club-hidden-regulars';
+const ROSTER_KEY = 'bullseye-club-roster';
 const MAX_PLAYERS = 4;
 
 // ---------- State ----------
@@ -77,6 +78,29 @@ function storeHidden() {
   try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenRegulars)); } catch {}
 }
 
+// Everyone who has started a game, most recent first (feeds Regulars).
+let roster = loadRoster();
+
+function loadRoster() {
+  try {
+    const list = JSON.parse(localStorage.getItem(ROSTER_KEY));
+    if (Array.isArray(list)) return list;
+  } catch {}
+  return [];
+}
+
+// Called whenever a game starts or resumes: its players become regulars,
+// and anyone who'd been removed from Regulars comes back.
+function notePlayers(names) {
+  roster = touchRoster(roster, names);
+  try { localStorage.setItem(ROSTER_KEY, JSON.stringify(roster)); } catch {}
+  const playing = new Set(names.map(nameKey));
+  if (hiddenRegulars.some((k) => playing.has(k))) {
+    hiddenRegulars = hiddenRegulars.filter((k) => !playing.has(k));
+    storeHidden();
+  }
+}
+
 function saveHistory() {
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch {}
 }
@@ -94,11 +118,6 @@ function recordWin(g) {
     winner: game.players[g.winner],
   });
   saveHistory();
-  const playing = new Set(game.players.map(nameKey));
-  if (hiddenRegulars.some((k) => playing.has(k))) {
-    hiddenRegulars = hiddenRegulars.filter((k) => !playing.has(k));
-    storeHidden();
-  }
 }
 
 function unrecord() {
@@ -182,6 +201,7 @@ const actions = {
   start() {
     app.game = buildGame(app.setup);
     app.setup.players = [...app.game.players];
+    notePlayers(app.game.players);
     app.gameId = Date.now();
     app.throws = [];
     app.mult = 1;
@@ -213,6 +233,7 @@ const actions = {
     const players = [...app.game.players];
     players.push(players.shift());
     app.game = { ...app.game, players };
+    notePlayers(players);
     app.gameId = Date.now();
     app.throws = [];
     app.mult = 1;
@@ -281,6 +302,7 @@ const actions = {
     app.throws = entry.throws;
     app.gameId = entry.id;
     app.setup.players = [...entry.game.players];
+    notePlayers(entry.game.players);
     app.mult = 1;
     app.screen = 'play';
     commit();
@@ -485,7 +507,7 @@ function renderSetup() {
 
   const inGame = new Set(s.players.map(nameKey));
   const hidden = new Set(hiddenRegulars);
-  const regs = regulars(history, 50)
+  const regs = regularsFrom(roster, history)
     .filter((n) => !inGame.has(nameKey(n)) && !hidden.has(nameKey(n)))
     .slice(0, 8);
   const regChips = regs.length

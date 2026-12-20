@@ -58,3 +58,26 @@ export function regulars(games, limit = 8) {
   }
   return [...seen.values()].slice(0, limit);
 }
+
+// Default seat names ("Player 1") aren't real people, so they never become regulars.
+const isPlaceholder = (name) => !name.trim() || /^player \d+$/i.test(name.trim());
+
+// Everyone who has started a game, most recent first. Starting a game moves
+// its players to the front. Kept separate from results, so a game that's
+// abandoned or saved for later still counts.
+export function touchRoster(roster, names, cap = 50) {
+  const fresh = names.map((n) => n.trim()).filter((n) => !isPlaceholder(n));
+  const keys = new Set(fresh.map(nameKey));
+  return [...fresh, ...roster.filter((n) => !keys.has(nameKey(n)))].slice(0, cap);
+}
+
+// The Regulars row: people from the roster first, then anyone only found in
+// older finished games (from before the roster existed). No repeats.
+export function regularsFrom(roster, games) {
+  const seen = new Map();
+  for (const n of [...roster, ...regulars(games, Infinity)]) {
+    const k = nameKey(n);
+    if (!isPlaceholder(n) && !seen.has(k)) seen.set(k, n.trim());
+  }
+  return [...seen.values()];
+}
