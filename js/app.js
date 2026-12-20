@@ -2,9 +2,11 @@ import { replay, dartLabel, DARTS_PER_TURN } from './engine/game.js';
 import { TARGETS } from './engine/cricket.js';
 import { checkout } from './engine/checkout.js';
 import { standings, headToHead, filterGames, regulars, nameKey } from './stats.js';
+import { putSaved, removeSaved, summarize } from './saved.js';
 
 const STORAGE_KEY = 'bullseye-club-v1';
 const HISTORY_KEY = 'bullseye-club-history';
+const SAVED_KEY = 'bullseye-club-saved';
 const MAX_PLAYERS = 4;
 
 // ---------- State ----------
@@ -25,6 +27,7 @@ const defaults = () => ({
   gameId: null,
   boardType: 'all',
   backTo: 'setup',
+  sheet: null,
 });
 
 let app = load();
@@ -39,6 +42,20 @@ function loadHistory() {
     if (Array.isArray(saved)) return saved;
   } catch {}
   return [];
+}
+
+let saved = loadSaved();
+
+function loadSaved() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SAVED_KEY));
+    if (Array.isArray(list)) return list;
+  } catch {}
+  return [];
+}
+
+function storeSaved() {
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch {}
 }
 
 function saveHistory() {
@@ -69,7 +86,7 @@ function unrecord() {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.setup) return { ...defaults(), ...saved };
+    if (saved && saved.setup) return { ...defaults(), ...saved, sheet: null };
   } catch {}
   return defaults();
 }
@@ -202,8 +219,44 @@ const actions = {
     saveHistory();
     commit();
   },
-  quit() {
-    if (confirm('Leave this game? The scores will be lost.')) actions.newGame();
+  quit() { app.sheet = 'leave'; render(); },
+  closeSheet() { app.sheet = null; render(); },
+  noop() {},
+  saveForLater() {
+    if (!app.game) return;
+    saved = putSaved(saved, { id: app.gameId || Date.now(), savedAt: new Date().toISOString(), game: app.game, throws: app.throws });
+    storeSaved();
+    app.sheet = null;
+    actions.newGame();
+    toast('Saved for later');
+  },
+  abandon() {
+    app.sheet = null;
+    actions.newGame();
+  },
+  resume(id) {
+    const entry = saved.find((s) => String(s.id) === id);
+    if (!entry) return;
+    // If a game was already in progress (it shouldn't be from setup), keep it safe.
+    if (app.game && app.screen === 'play') saved = putSaved(saved, { id: app.gameId, savedAt: new Date().toISOString(), game: app.game, throws: app.throws });
+    saved = removeSaved(saved, entry.id);
+    storeSaved();
+    app.game = entry.game;
+    app.throws = entry.throws;
+    app.gameId = entry.id;
+    app.setup.players = [...entry.game.players];
+    app.mult = 1;
+    app.screen = 'play';
+    commit();
+    const g = replay(app.game, app.throws);
+    toast(`${app.game.players[g.current]} to the oche`);
+  },
+  deleteSaved(id) {
+    const entry = saved.find((s) => String(s.id) === id);
+    if (!entry || !confirm(`Throw out this ${summarize(entry).title} game? It can't be brought back.`)) return;
+    saved = removeSaved(saved, entry.id);
+    storeSaved();
+    commit();
   },
 };
 
@@ -253,7 +306,7 @@ document.addEventListener('focusin', (e) => {
 
 // ---------- Rendering ----------
 function render() {
-  if (app.screen === 'play' && app.game) $app.innerHTML = renderPlay();
+  if (app.screen === 'play' && app.game) $app.innerHTML = renderPlay() + (app.sheet === 'leave' ? renderLeaveSheet() : '');
   else if (app.screen === 'results' && app.game) $app.innerHTML = renderResults();
   else if (app.screen === 'leaders') $app.innerHTML = renderLeaders();
   else $app.innerHTML = renderSetup();
@@ -273,6 +326,37 @@ function header(title, sub, left = null, right = false) {
     <h1>${esc(title)}</h1>
     ${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
   </header>`;
+}
+
+function renderLeaveSheet() {
+  return `<div class="sheet-backdrop" data-act="closeSheet">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Leave game" data-act="noop">
+      <h2>Step away from the oche?</h2>
+      <p>Save it and pick up where you left off, or abandon it for good.</p>
+      <button class="cta" data-act="saveForLater">Save for later</button>
+      <button class="ghost danger" data-act="abandon">Abandon game</button>
+      <button class="ghost" data-act="closeSheet">Keep playing</button>
+    </div>
+  </div>`;
+}
+
+function renderSavedList() {
+  if (!saved.length) return '';
+  const cards = saved
+    .map((entry) => {
+      const s = summarize(entry);
+      const when = new Date(entry.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      return `<div class="saved-card">
+        <button class="resume" data-act="resume" data-v="${entry.id}">
+          <span class="top"><b>${esc(s.title)}</b> · Round ${s.round} · ${when}</span>
+          <span class="scores">${s.scores.map((p) => `${esc(p.name)} <i>${esc(p.value)}</i>`).join(' · ')}</span>
+          <span class="go">Resume — ${esc(s.up)} to throw ›</span>
+        </button>
+        <button class="del" data-act="deleteSaved" data-v="${entry.id}" aria-label="Delete saved ${esc(s.title)} game">✕</button>
+      </div>`;
+    })
+    .join('');
+  return `<h2>Unfinished games</h2><div class="saved">${cards}</div>${fan}`;
 }
 
 function seg(name, options, value) {
@@ -302,6 +386,7 @@ function renderSetup() {
 
   return `${header('The Bullseye Club', 'Darts · Est. 1923', null, true)}
   <section class="setup">
+    ${renderSavedList()}
     <h2>Choose your game</h2>
     <div class="game-pick">
       ${['301', '501', 'cricket'].map((t) => `<button class="${s.type === t ? 'on' : ''}" data-act="type" data-v="${t}">${t === 'cricket' ? 'Cricket' : t}</button>`).join('')}

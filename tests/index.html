@@ -15,6 +15,7 @@
 import { replay } from '../js/engine/game.js';
 import { checkout } from '../js/engine/checkout.js';
 import { standings, headToHead, filterGames, regulars } from '../js/stats.js';
+import { putSaved, removeSaved, summarize, MAX_SAVED } from '../js/saved.js';
 
 const results = [];
 function test(name, fn) {
@@ -203,6 +204,34 @@ test('filter by game type', () => {
 
 test('regulars: most recent first, no repeats', () => {
   eq(regulars(games), ['Dad', 'Max', 'Sam']);
+});
+
+// ---- Saved games ----
+test('saved: newest first, re-saving replaces', () => {
+  let list = putSaved([], { id: 1 });
+  list = putSaved(list, { id: 2 });
+  list = putSaved(list, { id: 1, again: true });
+  eq(list, [{ id: 1, again: true }, { id: 2 }]);
+});
+
+test('saved: oldest dropped past the cap', () => {
+  let list = [];
+  for (let i = 0; i < MAX_SAVED + 3; i++) list = putSaved(list, { id: i });
+  eq(list.length, MAX_SAVED);
+  eq(list[list.length - 1].id, 3);
+});
+
+test('saved: remove by id', () => eq(removeSaved([{ id: 1 }, { id: 2 }], 1), [{ id: 2 }]));
+
+test('saved: summary of a 501 game', () => {
+  const s = summarize({ game: x01(501), throws: [T(20), T(20), T(20), S(1)] });
+  eq(s, { title: '501', round: 1, up: 'B', scores: [{ name: 'A', value: '321' }, { name: 'B', value: '500' }] });
+});
+
+test('saved: summary of a cricket game', () => {
+  const s = summarize({ game: cricket(), throws: [T(20), D(20)] });
+  eq(s.scores[0], { name: 'A', value: '40 pts' });
+  eq(s.up, 'A');
 });
 
 const out = document.getElementById('out');

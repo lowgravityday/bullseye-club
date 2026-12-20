@@ -36,6 +36,9 @@ push changes, bump `VERSION` in `sw.js`.
   (its own localStorage key, so starting or abandoning a game never touches it).
   Only games with 2+ players are recorded. Names match ignoring case, so
   "Sam" and "sam" are the same player, but renaming someone starts a new record.
+- `js/saved.js` — unfinished games. The ✕ during a game offers "Save for
+  later", which stores the game's config and throws (up to 12 games, newest
+  first); they're listed on the setup screen to resume or delete.
 - `sw.js` — offline cache. Bump `VERSION` when shipping changes.
 - `tools/make_icons.py` — redraws the home-screen icons.
 

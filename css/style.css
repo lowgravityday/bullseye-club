@@ -478,6 +478,62 @@ button {
 .leaders .clear { margin-top: 24px; font-size: 14px; opacity: 0.8; }
 .empty { text-align: center; margin-top: 40px; font-size: 18px; line-height: 1.4; }
 
+/* ---------- Leave-game sheet ---------- */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(10, 5, 3, 0.65);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sheet {
+  width: 100%;
+  max-width: 520px;
+  background: var(--mahogany);
+  border-top: 3px double var(--brass);
+  border-radius: 14px 14px 0 0;
+  padding: 20px 18px calc(var(--safe-bottom) + 18px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+.sheet h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 22px; color: var(--brass-hi); letter-spacing: 0.04em; }
+.sheet p { margin: 0 0 6px; font-size: 17px; color: var(--cream-2); }
+.ghost.danger { color: #ff9b8c; border-color: rgba(255,155,140,0.5); }
+
+/* ---------- Unfinished games ---------- */
+.saved { display: flex; flex-direction: column; gap: 8px; }
+.saved-card {
+  display: flex;
+  align-items: stretch;
+  background: var(--cream);
+  color: var(--ink);
+  border: 1px solid var(--brass);
+  border-left: 4px solid var(--oxblood);
+  border-radius: 0;
+}
+.saved-card .resume {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--ink);
+}
+.saved-card .top { font-size: 14px; color: var(--mahogany-2); }
+.saved-card .top b { font-family: var(--numeral); font-size: 16px; color: var(--ink); }
+.saved-card .scores { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.saved-card .scores i { font-style: normal; font-family: var(--numeral); color: var(--oxblood); }
+.saved-card .go { font-size: 15px; font-style: italic; color: var(--oxblood); }
+.saved-card .resume:active { background: var(--cream-2); }
+.saved-card .del { width: 44px; flex: none; color: var(--mahogany-2); opacity: 0.6; border-left: 1px solid rgba(42,20,13,0.15); }
+
 /* ---------- Toast ---------- */
 #toast {
   position: fixed;
