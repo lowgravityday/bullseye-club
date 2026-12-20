@@ -8,6 +8,7 @@ import { HOW_TO_PLAY, OPTION_HINTS } from './rules-text.js';
 const STORAGE_KEY = 'bullseye-club-v1';
 const HISTORY_KEY = 'bullseye-club-history';
 const SAVED_KEY = 'bullseye-club-saved';
+const HIDDEN_KEY = 'bullseye-club-hidden-regulars';
 const MAX_PLAYERS = 4;
 
 // ---------- State ----------
@@ -60,6 +61,22 @@ function storeSaved() {
   try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch {}
 }
 
+// Names removed from the Regulars row (by name key). Their games stay on the
+// leaderboard; they come back to the row if they play another game.
+let hiddenRegulars = loadHidden();
+
+function loadHidden() {
+  try {
+    const list = JSON.parse(localStorage.getItem(HIDDEN_KEY));
+    if (Array.isArray(list)) return list;
+  } catch {}
+  return [];
+}
+
+function storeHidden() {
+  try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenRegulars)); } catch {}
+}
+
 function saveHistory() {
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch {}
 }
@@ -77,6 +94,11 @@ function recordWin(g) {
     winner: game.players[g.winner],
   });
   saveHistory();
+  const playing = new Set(game.players.map(nameKey));
+  if (hiddenRegulars.some((k) => playing.has(k))) {
+    hiddenRegulars = hiddenRegulars.filter((k) => !playing.has(k));
+    storeHidden();
+  }
 }
 
 function unrecord() {
@@ -88,7 +110,7 @@ function unrecord() {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.setup) return { ...defaults(), ...saved, sheet: null, showHelp: false };
+    if (saved && saved.setup) return { ...defaults(), ...saved, sheet: null, sheetName: null, showHelp: false };
   } catch {}
   return defaults();
 }
@@ -222,8 +244,19 @@ const actions = {
     commit();
   },
   quit() { app.sheet = 'leave'; render(); },
-  closeSheet() { app.sheet = null; render(); },
+  closeSheet() { app.sheet = null; app.sheetName = null; render(); },
   noop() {},
+  removeRegular() {
+    const name = app.sheetName;
+    app.sheet = null;
+    app.sheetName = null;
+    if (name && !hiddenRegulars.includes(nameKey(name))) {
+      hiddenRegulars.push(nameKey(name));
+      storeHidden();
+    }
+    render();
+    if (name) toast(`${name} removed from Regulars`);
+  },
   help() { app.showHelp = !app.showHelp; render(); },
   saveForLater() {
     if (!app.game) return;
@@ -289,7 +322,45 @@ function afterThrow(before) {
   }
 }
 
+// Press and hold a Regulars chip to remove it. A quick tap still adds them.
+const LONG_PRESS_MS = 550;
+let pressTimer = null;
+let pressStart = null;
+let suppressClick = false;
+
+function cancelPress() {
+  clearTimeout(pressTimer);
+  pressTimer = null;
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const chip = e.target.closest('.chip[data-act="addRegular"]');
+  if (!chip) return;
+  pressStart = { x: e.clientX, y: e.clientY };
+  cancelPress();
+  pressTimer = setTimeout(() => {
+    pressTimer = null;
+    suppressClick = true;
+    app.sheet = 'removeRegular';
+    app.sheetName = chip.dataset.v;
+    render();
+  }, LONG_PRESS_MS);
+});
+document.addEventListener('pointermove', (e) => {
+  if (pressTimer && pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) cancelPress();
+});
+document.addEventListener('pointerup', cancelPress);
+document.addEventListener('pointercancel', cancelPress);
+document.addEventListener('contextmenu', (e) => {
+  if (e.target.closest('.chip')) e.preventDefault();
+});
+
 document.addEventListener('click', (e) => {
+  if (suppressClick) {
+    // The click that ends a long press shouldn't also add the player.
+    suppressClick = false;
+    if (e.target.closest('.chip')) return;
+  }
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const fn = actions[el.dataset.act];
@@ -309,11 +380,22 @@ document.addEventListener('focusin', (e) => {
 
 // ---------- Rendering ----------
 function render() {
-  if (app.screen === 'play' && app.game) $app.innerHTML = renderPlay() + (app.sheet === 'leave' ? renderLeaveSheet() : '');
-  else if (app.screen === 'results' && app.game) $app.innerHTML = renderResults();
-  else if (app.screen === 'leaders') $app.innerHTML = renderLeaders();
-  else $app.innerHTML = renderSetup();
+  // Keep the page where it was scrolled to (e.g. when a warning opens over it).
+  const scroller = $app.querySelector('section');
+  const keep = scroller && $app.className === 'screen-' + app.screen ? scroller.scrollTop : 0;
+
+  let html;
+  if (app.screen === 'play' && app.game) html = renderPlay();
+  else if (app.screen === 'results' && app.game) html = renderResults();
+  else if (app.screen === 'leaders') html = renderLeaders();
+  else html = renderSetup();
+  if (app.sheet === 'leave' && app.screen === 'play') html += renderLeaveSheet();
+  if (app.sheet === 'removeRegular' && app.screen !== 'play') html += renderRemoveRegularSheet();
+
+  $app.innerHTML = html;
   $app.className = 'screen-' + app.screen;
+  const section = $app.querySelector('section');
+  if (section && keep) section.scrollTop = keep;
 }
 
 const fan = `<div class="fan" aria-hidden="true"><span></span><svg viewBox="0 0 40 16"><path d="M20 15 L4 3 M20 15 L12 1 M20 15 L20 0 M20 15 L28 1 M20 15 L36 3" /><circle cx="20" cy="15" r="1.6"/></svg><span></span></div>`;
@@ -347,6 +429,18 @@ function renderLeaveSheet() {
       <button class="cta" data-act="saveForLater">Save for later</button>
       <button class="ghost danger" data-act="abandon">Abandon game</button>
       <button class="ghost" data-act="closeSheet">Keep playing</button>
+    </div>
+  </div>`;
+}
+
+function renderRemoveRegularSheet() {
+  const name = esc(app.sheetName || '');
+  return `<div class="sheet-backdrop" data-act="closeSheet">
+    <div class="sheet" role="alertdialog" aria-modal="true" aria-label="Remove ${name} from Regulars" data-act="noop">
+      <h2>Remove ${name}?</h2>
+      <p>${name} will be taken off the Regulars list. Their wins and games stay on the leaderboard, and they’ll come back to the list if they play again.</p>
+      <button class="cta danger" data-act="removeRegular">Remove ${name}</button>
+      <button class="ghost" data-act="closeSheet">Cancel</button>
     </div>
   </div>`;
 }
@@ -390,9 +484,12 @@ function renderSetup() {
     .join('');
 
   const inGame = new Set(s.players.map(nameKey));
-  const regs = regulars(history).filter((n) => !inGame.has(nameKey(n)));
+  const hidden = new Set(hiddenRegulars);
+  const regs = regulars(history, 50)
+    .filter((n) => !inGame.has(nameKey(n)) && !hidden.has(nameKey(n)))
+    .slice(0, 8);
   const regChips = regs.length
-    ? `<div class="regulars"><span class="lbl">Regulars</span>${regs
+    ? `<div class="regulars"><span class="lbl">Regulars <small>· hold a name to remove it</small></span>${regs
         .map((n) => `<button class="chip" data-act="addRegular" data-v="${esc(n)}">+ ${esc(n)}</button>`)
         .join('')}</div>`
     : '';

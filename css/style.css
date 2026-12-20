@@ -494,6 +494,9 @@ button {
   color: var(--cream);
 }
 .chip:active { background: var(--brass); color: var(--ink); }
+.chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.regulars .lbl small { font-size: 13px; color: var(--cream-2); opacity: 0.8; }
+.cta.danger { background: #8e1c1c; }
 
 /* ---------- Leaderboard ---------- */
 .leaders {
