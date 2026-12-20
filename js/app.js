@@ -572,7 +572,7 @@ function renderSettings() {
     ${fan}
     <h2>Your privacy</h2>
     <p class="about">Everything stays on this phone: names, scores, the leaderboard and saved games. The Bullseye Club has no accounts, no ads and no tracking, and it doesn’t send anything anywhere.</p>
-    <p class="links"><a href="privacy.html">Privacy policy</a> · <a href="support.html">Help and support</a></p>
+    <p class="links"><a href="privacy.html">Privacy policy</a> · <a href="support.html">Help and support</a> · <a href="https://github.com/lowgravityday/bullseye-club-support/issues/new/choose" target="_blank" rel="noopener">Report a bug</a></p>
     ${fan}
     <h2>About</h2>
     <p class="about">The Bullseye Club, version ${APP_VERSION}. A scorekeeper for 301, 501 and cricket, for one to four players.</p>
