@@ -13,10 +13,12 @@ Then open http://localhost:8417. The engine tests are at http://localhost:8417/t
 
 ## Put it on an iPhone
 
-To work offline and install properly, the app needs to be served over HTTPS
-(GitHub Pages, Netlify or Cloudflare Pages all work: upload the folder as is).
-Open the URL in Safari, tap Share → Add to Home Screen, and it launches full
-screen with its own icon.
+Live at **https://lowgravityday.github.io/bullseye-club/** (GitHub Pages,
+rebuilt automatically on every push to `main`).
+
+Open it in Safari, tap Share → Add to Home Screen, and it launches full
+screen with its own icon. After the first visit it works offline. When you
+push changes, bump `VERSION` in `sw.js`.
 
 ## How it's built
 
