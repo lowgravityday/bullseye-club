@@ -29,6 +29,7 @@ const defaults = () => ({
   boardType: 'all',
   backTo: 'setup',
   sheet: null,
+  showHelp: false,
 });
 
 let app = load();
@@ -87,7 +88,7 @@ function unrecord() {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.setup) return { ...defaults(), ...saved, sheet: null };
+    if (saved && saved.setup) return { ...defaults(), ...saved, sheet: null, showHelp: false };
   } catch {}
   return defaults();
 }
@@ -223,6 +224,7 @@ const actions = {
   quit() { app.sheet = 'leave'; render(); },
   closeSheet() { app.sheet = null; render(); },
   noop() {},
+  help() { app.showHelp = !app.showHelp; render(); },
   saveForLater() {
     if (!app.game) return;
     saved = putSaved(saved, { id: app.gameId || Date.now(), savedAt: new Date().toISOString(), game: app.game, throws: app.throws });
@@ -374,6 +376,8 @@ function seg(name, options, value) {
     .join('')}</div>`;
 }
 
+const hint = (text) => (app.showHelp ? `<p class="hint-text">${text}</p>` : '');
+
 function renderSetup() {
   const s = app.setup;
   const isX01 = s.type !== 'cricket';
@@ -396,21 +400,24 @@ function renderSetup() {
   return `${header('The Bullseye Club', 'Darts · Est. 1923', null, true)}
   <section class="setup">
     ${renderSavedList()}
-    <h2>Choose your game</h2>
+    <div class="heading-row">
+      <h2>Choose your game</h2>
+      <button class="help-btn ${app.showHelp ? 'on' : ''}" data-act="help" aria-expanded="${app.showHelp}">ⓘ ${app.showHelp ? 'Hide help' : 'How to play'}</button>
+    </div>
     <div class="game-pick">
       ${['301', '501', 'cricket'].map((t) => `<button class="${s.type === t ? 'on' : ''}" data-act="type" data-v="${t}">${t === 'cricket' ? 'Cricket' : t}</button>`).join('')}
     </div>
-    <div class="howto">
+    ${app.showHelp ? `<div class="howto">
       <h3>${HOW_TO_PLAY[s.type].title}</h3>
       <p>${HOW_TO_PLAY[s.type].text}</p>
-    </div>
+    </div>` : ''}
     ${isX01
       ? `${seg('out', [['straight', 'Straight out'], ['double', 'Double out']], s.doubleOut ? 'double' : 'straight')}
-         <p class="hint-text">${OPTION_HINTS[s.doubleOut ? 'double' : 'straight']}</p>
+         ${hint(OPTION_HINTS[s.doubleOut ? 'double' : 'straight'])}
          <label class="check"><input type="checkbox" ${s.doubleIn ? 'checked' : ''} data-act="toggle" data-v="doubleIn"> Double in</label>
-         <p class="hint-text">${OPTION_HINTS.doubleIn}</p>`
+         ${hint(OPTION_HINTS.doubleIn)}`
       : `${seg('cricketMode', [['standard', 'Standard'], ['cutthroat', 'Cut-throat']], s.cutthroat ? 'cutthroat' : 'standard')}
-         <p class="hint-text">${OPTION_HINTS[s.cutthroat ? 'cutthroat' : 'standard']}</p>`}
+         ${hint(OPTION_HINTS[s.cutthroat ? 'cutthroat' : 'standard'])}`}
     ${fan}
     <h2>The players</h2>
     <div class="players">${players}</div>

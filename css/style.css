@@ -425,6 +425,18 @@ button {
 }
 .check + .hint-text { margin-top: 2px; padding-left: 32px; }
 
+.heading-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.help-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(201,162,74,0.6);
+  border-radius: 17px;
+  font-family: var(--numeral);
+  font-size: 14px;
+  color: var(--brass-hi);
+}
+.help-btn.on { background: var(--brass); color: var(--ink); border-color: var(--brass); }
+
 /* Rack 'em up stays pinned at the bottom while the setup screen scrolls. */
 .setup-foot {
   flex: none;
