@@ -494,6 +494,37 @@ document.addEventListener('focusin', (e) => {
   }
 });
 
+// ---------- Screen fit (iPhone Home Screen app) ----------
+// Some iPhones give a Home Screen app a page that stops short of the bottom of
+// the screen, leaving a blank strip under the app, while still asking for room
+// above the home-swipe line. Measure the strip and stretch the app down over
+// it (never by more than that room, so nothing tappable can end up off screen).
+const screenInfo = { gap: 0, fill: 0, safeTop: 0, safeBottom: 0 };
+
+function safeArea() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const out = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+  probe.remove();
+  return out;
+}
+
+function fitScreen() {
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  const portrait = window.innerHeight >= window.innerWidth;
+  const screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  const safe = safeArea();
+  const gap = standalone ? Math.max(0, Math.round(screenH - window.innerHeight)) : 0;
+  const fill = Math.min(gap, safe.bottom);
+  Object.assign(screenInfo, { gap, fill, safeTop: safe.top, safeBottom: safe.bottom });
+  document.documentElement.style.setProperty('--below', fill + 'px');
+}
+fitScreen();
+window.addEventListener('resize', () => { if (!document.body.classList.contains('kb-open')) fitScreen(); });
+window.addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
+
 // ---------- Keyboard ----------
 // iPhone doesn't shrink the page when the keyboard opens; it slides the whole
 // page up, which can leave the name box under the keyboard. So while a name is
@@ -649,6 +680,7 @@ function renderSettings() {
     ${fan}
     <h2>About</h2>
     <p class="about">The Bullseye Club, version ${APP_VERSION}. A scorekeeper for 301, 501 and cricket, for one to four players.</p>
+    <p class="screen-info">Screen ${screen.width}×${screen.height} · page ${window.innerWidth}×${window.innerHeight} · edges ${screenInfo.safeTop}/${screenInfo.safeBottom} · gap ${screenInfo.gap} · fill ${screenInfo.fill}</p>
     <button class="ghost danger erase" data-act="askReset">Erase all data</button>
   </section>`;
 }
