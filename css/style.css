@@ -716,3 +716,9 @@ button {
   .key { min-height: 42px; font-size: 18px; }
   .keys { grid-auto-rows: minmax(40px, 1fr); }
 }
+
+/* Home Screen app: iPhone fades whatever sits just under the status bar, so
+   give the title more room there to keep it crisp. */
+@media (display-mode: standalone) {
+  .marquee { padding-top: calc(var(--safe-top) + 26px); }
+}
