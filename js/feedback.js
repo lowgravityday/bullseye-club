@@ -66,6 +66,24 @@ function thud(start, { gain = 0.35, cutoff = 900 } = {}) {
   tone(140, start, 0.09, { gain: gain * 0.6, slideTo: 70 });
 }
 
+// Filtered noise: the basis of pops, rustles, rattles and clicks.
+function noise(start, dur, { gain = 0.2, type = 'bandpass', freq = 1000, q = 1, decay = 2 } = {}) {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** decay;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.value = gain;
+  src.connect(f).connect(g).connect(ctx.destination);
+  src.start(start);
+}
+
 const SOUNDS = {
   hit: (t) => thud(t),
   miss: (t) => thud(t, { gain: 0.15, cutoff: 400 }),
@@ -75,6 +93,34 @@ const SOUNDS = {
     tone(165, t + 0.24, 0.35, { type: 'square', gain: 0.07, slideTo: 110 });
   },
   big: (t) => [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.08, 0.35, { type: 'triangle', gain: 0.12 })),
+  // Newspaper spinning in, then landing on the table.
+  whoosh: (t) => noise(t, 0.9, { gain: 0.12, type: 'bandpass', freq: 700, q: 0.7, decay: 0.6 }),
+  paper: (t) => {
+    thud(t, { gain: 0.4, cutoff: 600 });
+    noise(t, 0.25, { gain: 0.18, type: 'highpass', freq: 2500, decay: 3 });
+  },
+  // Champagne cork, then two glasses touching.
+  pop: (t) => {
+    noise(t, 0.06, { gain: 0.5, type: 'bandpass', freq: 1400, q: 2, decay: 4 });
+    tone(520, t, 0.08, { type: 'sine', gain: 0.18, slideTo: 260 });
+    noise(t + 0.08, 0.7, { gain: 0.05, type: 'highpass', freq: 5000, decay: 1 });
+  },
+  clink: (t) => {
+    [2637, 3520, 4186].forEach((f) => tone(f, t, 0.9, { type: 'sine', gain: 0.05 }));
+    [2793, 3729].forEach((f) => tone(f, t + 0.012, 0.7, { type: 'sine', gain: 0.035 }));
+  },
+  // Film projector: a run of soft clicks.
+  rattle: (t) => {
+    for (let i = 0; i < 44; i++) noise(t + i * 0.075, 0.025, { gain: 0.09, type: 'bandpass', freq: 1800 + Math.random() * 600, q: 3, decay: 3 });
+  },
+  // Poker chips landing on each other.
+  clatter: (t) => {
+    for (let i = 0; i < 4; i++) {
+      const at = t + Math.random() * 0.12;
+      noise(at, 0.03, { gain: 0.14, type: 'bandpass', freq: 3200 + Math.random() * 1500, q: 6, decay: 4 });
+      tone(2400 + Math.random() * 1200, at, 0.05, { type: 'triangle', gain: 0.02 });
+    }
+  },
   win: (t) => {
     [392, 523, 659, 784].forEach((f, i) => tone(f, t + i * 0.12, 0.3, { type: 'triangle', gain: 0.13 }));
     [523, 659, 784, 1047].forEach((f) => tone(f, t + 0.55, 0.9, { type: 'triangle', gain: 0.07 }));

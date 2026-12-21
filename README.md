@@ -43,6 +43,9 @@ push changes, bump `VERSION` in `sw.js`.
   and confetti, each switchable in Settings. Vibration and keep-awake call
   `window.webkit.messageHandlers.haptic` / `.keepAwake` when the app runs
   inside a native iPhone wrapper (for the App Store version).
+- `js/celebrate.js` — seven 1920s win celebrations (newspaper extra, Art Deco
+  sunburst, marquee lights, champagne toast, silent film card, ticker tape,
+  poker chips), dealt from a shuffled deck so each shows once before repeats.
 - `privacy.html`, `support.html` — the privacy policy and support pages the
   App Store listing links to.
 - `sw.js` — offline cache. Bump `VERSION` when shipping changes.

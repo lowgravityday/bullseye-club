@@ -2,6 +2,7 @@ import { replay, dartLabel, DARTS_PER_TURN } from './engine/game.js';
 import { TARGETS } from './engine/cricket.js';
 import { checkout } from './engine/checkout.js';
 import { standings, headToHead, filterGames, regularsFrom, touchRoster, nameKey, personalBests } from './stats.js';
+import { celebrate, dismissCelebration } from './celebrate.js';
 import { prefs, setPref, play, haptic, keepAwake, unlockAudio, confetti, canVibrate, canKeepAwake } from './feedback.js';
 import { putSaved, removeSaved, summarize } from './saved.js';
 import { HOW_TO_PLAY, OPTION_HINTS } from './rules-text.js';
@@ -364,6 +365,40 @@ function throwDart(seg, mult) {
   afterThrow(before);
 }
 
+// What the win celebration needs to know about the game that just ended.
+function winFacts(g) {
+  const game = app.game;
+  const cricket = game.type === 'cricket';
+  const w = g.winner;
+  const others = game.players.map((name, i) => ({ name, i })).filter((p) => p.i !== w);
+  let runner = null;
+  let runnerScore = null;
+  if (others.length) {
+    if (cricket) {
+      // Best of the rest: highest points (lowest in cut-throat).
+      const by = (p) => g.state.points[p.i];
+      const best = others.reduce((a, b) => ((game.cutthroat ? by(b) < by(a) : by(b) > by(a)) ? b : a));
+      runner = best.name;
+      runnerScore = by(best);
+    } else {
+      const best = others.reduce((a, b) => (g.state.scores[b.i] < g.state.scores[a.i] ? b : a));
+      runner = best.name;
+      runnerScore = g.state.scores[best.i];
+    }
+  }
+  const lastDart = g.lastTurn.darts[g.lastTurn.darts.length - 1];
+  return {
+    winner: game.players[w],
+    title: gameTitle(game),
+    cricket,
+    checkout: g.lastTurn.scored,
+    finish: lastDart ? dartLabel(lastDart) : '',
+    points: cricket ? g.state.points[w] : null,
+    runner,
+    runnerScore,
+  };
+}
+
 // After a turn's last dart, the finished turn stays on screen for a moment
 // (its darts in the boxes, the thrower still highlighted) before play passes.
 // Any tap on the board ends the pause early.
@@ -395,9 +430,8 @@ function afterThrow(before, pause = true) {
     recordWin(g);
     app.screen = 'results';
     commit();
-    play('win');
     haptic('success');
-    confetti(110);
+    celebrate(winFacts(g));
     return;
   }
   const turnOver = g.current !== before.current || g.round !== before.round;
@@ -585,6 +619,7 @@ function render() {
   if (app.sheet === 'leave' && app.screen === 'play') html += renderLeaveSheet();
   if (app.sheet === 'removeRegular' && app.screen !== 'play') html += renderRemoveRegularSheet();
 
+  if (app.screen !== 'results') dismissCelebration();
   $app.innerHTML = html;
   $app.className = 'screen-' + app.screen;
   const section = $app.querySelector('section');
