@@ -230,7 +230,8 @@ const actions = {
   endTurn() {
     const g = replay(app.game, app.throws);
     for (let i = 0; i < g.dartsLeft; i++) app.throws.push({ seg: 0, mult: 1 });
-    afterThrow(g);
+    // Ending a turn on purpose moves straight on: no pause.
+    afterThrow(g, false);
   },
   undo() {
     if (!app.throws.length) return;
@@ -363,7 +364,31 @@ function throwDart(seg, mult) {
   afterThrow(before);
 }
 
-function afterThrow(before) {
+// After a turn's last dart, the finished turn stays on screen for a moment
+// (its darts in the boxes, the thrower still highlighted) before play passes.
+// Any tap on the board ends the pause early.
+const HOLD_MS = 1000;
+let hold = null;
+let holdTimer = null;
+
+function startHold(g, before, announce) {
+  const t = g.lastTurn;
+  hold = { player: t.player, darts: t.darts, scored: t.scored, bust: t.bust, round: before.round, announce };
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(endHold, HOLD_MS);
+}
+
+function endHold() {
+  if (!hold) return;
+  const { announce } = hold;
+  clearTimeout(holdTimer);
+  hold = null;
+  if (app.screen !== 'play' || !app.game) return;
+  render();
+  if (announce) toast(`${app.game.players[replay(app.game, app.throws).current]} to the oche`);
+}
+
+function afterThrow(before, pause = true) {
   const g = replay(app.game, app.throws);
   if (g.winner !== null) {
     $toast.className = '';
@@ -375,10 +400,13 @@ function afterThrow(before) {
     confetti(110);
     return;
   }
+  const turnOver = g.current !== before.current || g.round !== before.round;
+  const last = g.lastTurn;
+  const isCricket = app.game.type === 'cricket';
+  const special = last && (last.bust || last.scored >= (isCricket ? 9 : 180));
+  if (turnOver && pause) startHold(g, before, !special);
   commit();
-  if (g.current !== before.current || g.round !== before.round) {
-    const last = g.lastTurn;
-    const isCricket = app.game.type === 'cricket';
+  if (turnOver) {
     if (last && last.bust) {
       play('bust');
       haptic('error');
@@ -388,7 +416,7 @@ function afterThrow(before) {
       haptic('success');
       confetti(60);
       toast(isCricket ? 'Nine marks! White horse!' : 'One hundred and eighty!', 'big');
-    } else {
+    } else if (!pause) {
       toast(`${app.game.players[g.current]} to the oche`);
     }
   }
@@ -438,6 +466,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const fn = actions[el.dataset.act];
+  if (hold && !['mult', 'noop'].includes(el.dataset.act)) endHold();
   if (fn) fn(el.dataset.v);
 });
 
@@ -742,7 +771,9 @@ function avg(st) {
 
 function renderPlay() {
   const game = app.game;
-  const g = replay(game, app.throws);
+  let g = replay(game, app.throws);
+  // During the pause, show the turn that just finished, not the next one.
+  if (hold) g = { ...g, current: hold.player, turnDarts: hold.darts, round: hold.round, dartsLeft: 0, held: hold };
   return game.type === 'cricket' ? renderCricket(game, g) : renderX01(game, g);
 }
 
@@ -751,7 +782,7 @@ function renderX01(game, g) {
   const remaining = scores[g.current];
   const opened = g.state.opened[g.current];
   const hint = opened ? checkout(remaining, g.dartsLeft, game.doubleOut) : null;
-  const hintText = !opened ? 'Needs a double to start' : hint ? `Out: ${hint.join(' · ')}` : remaining <= (game.doubleOut ? 170 : 180) ? 'No out this turn' : '&nbsp;';
+  const hintText = g.held ? (g.held.bust ? 'Bust' : `Scored ${g.held.scored}`) : !opened ? 'Needs a double to start' : hint ? `Out: ${hint.join(' · ')}` : remaining <= (game.doubleOut ? 170 : 180) ? 'No out this turn' : '&nbsp;';
 
   const nums = Array.from({ length: 20 }, (_, i) => `<button class="key" data-act="hit" data-v="${i + 1}">${i + 1}</button>`).join('');
 
@@ -759,7 +790,7 @@ function renderX01(game, g) {
   <section class="play x01">
     ${playerCards(g, game, (i) => scores[i], (i) => `Avg ${avg(g.stats[i])}`)}
     <div class="up">
-      <div class="who">${esc(game.players[g.current])} to throw</div>
+      <div class="who">${esc(game.players[g.current])} ${g.held ? 'threw' : 'to throw'}</div>
       <div class="big">${remaining}</div>
       <div class="hint">${hintText}</div>
     </div>
@@ -809,7 +840,9 @@ function renderCricket(game, g) {
   <section class="play cricket">
     <div class="board">${head}${rows}</div>
     <div class="up small">
-      <div class="who">${esc(game.players[g.current])} to throw</div>
+      <div class="who">${g.held
+        ? `${esc(game.players[g.current])} — ${g.held.scored} mark${g.held.scored === 1 ? '' : 's'}`
+        : `${esc(game.players[g.current])} to throw`}</div>
     </div>
     <div class="turn">
       ${dartSlots(g)}
