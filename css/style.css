@@ -677,8 +677,14 @@ button {
 #toast {
   position: fixed;
   left: 50%;
-  top: calc(var(--safe-top) + 138px);
+  /* Sits over the title in the header bar, clear of the scores and the keypad,
+     and narrower than the bar so the corner buttons stay visible. */
+  top: calc(var(--safe-top) + 9px);
   transform: translate(-50%, -10px);
+  max-width: calc(min(100vw, 520px) - 116px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 20;
   background: var(--cream);
   color: var(--ink);
   border: 2px solid var(--brass);
