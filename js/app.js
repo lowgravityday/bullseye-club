@@ -465,6 +465,50 @@ document.addEventListener('focusin', (e) => {
   }
 });
 
+// ---------- Keyboard ----------
+// iPhone doesn't shrink the page when the keyboard opens; it slides the whole
+// page up, which can leave the name box under the keyboard. So while a name is
+// being typed, the app is sized to the space above the keyboard and the box is
+// scrolled to the middle of it.
+function fitToKeyboard() {
+  const vv = window.visualViewport;
+  const el = document.activeElement;
+  const typing = !!el?.matches?.('[data-player]');
+  const kbOpen = typing && !!vv && window.innerHeight - vv.height > 120;
+  const root = document.documentElement;
+  document.body.classList.toggle('kb-open', kbOpen);
+  if (kbOpen) {
+    root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    window.scrollTo(0, 0);
+  } else {
+    root.style.removeProperty('--vvh');
+  }
+  if (typing) centerField(el);
+}
+
+function centerField(el) {
+  const box = el.closest('section');
+  if (!box) return;
+  const b = box.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  box.scrollTop += r.top + r.height / 2 - (b.top + b.height / 2);
+}
+
+let fitTimer;
+function fitSoon() {
+  // Run now and again once the keyboard has finished sliding in.
+  fitToKeyboard();
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(fitToKeyboard, 350);
+}
+window.visualViewport?.addEventListener('resize', fitSoon);
+window.visualViewport?.addEventListener('scroll', () => {
+  if (document.body.classList.contains('kb-open') && window.scrollY) window.scrollTo(0, 0);
+});
+document.addEventListener('focusin', (e) => { if (e.target.matches('[data-player]')) fitSoon(); });
+// Focus may be moving to the next name box, so check after it lands.
+document.addEventListener('focusout', () => setTimeout(fitSoon, 50));
+
 // ---------- Rendering ----------
 function render() {
   // Keep the page where it was scrolled to (e.g. when a warning opens over it).
