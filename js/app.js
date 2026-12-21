@@ -641,11 +641,14 @@ function backButton() {
   </button>`;
 }
 
-// left: 'quit' | 'back' | null; right: show the leaderboard button.
+// left: 'quit' | 'back' | 'home' | 'settings' | null; right: show the leaderboard button.
 function header(title, sub, left = null, right = false) {
-  return `<header class="marquee${left === 'back' ? ' has-nav' : ''}">
+  return `<header class="marquee${left === 'back' || left === 'home' ? ' has-nav' : ''}">
     ${left === 'quit' ? `<button class="menu-btn" data-act="quit" aria-label="Leave game">✕</button>` : ''}
     ${left === 'back' ? backButton() : ''}
+    ${left === 'home' ? `<button class="nav-btn" data-act="newGame">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg>Home
+    </button>` : ''}
     ${left === 'settings' ? `<button class="menu-btn" data-act="settings" aria-label="Settings">${GEAR}</button>` : ''}
     ${right ? `<button class="menu-btn right" data-act="leaders" aria-label="Leaderboard">${TROPHY}</button>` : ''}
     <h1>${esc(title)}</h1>
@@ -941,7 +944,7 @@ function renderResults() {
     })
     .join('');
 
-  return `${header('Last Call', gameTitle(game), null, true)}
+  return `${header('Last Call', gameTitle(game), 'home', true)}
   <section class="results">
     <div class="trophy">${TROPHY}</div>
     <p class="kicker">The winner is</p>
