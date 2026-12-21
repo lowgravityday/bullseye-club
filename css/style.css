@@ -44,11 +44,17 @@ button {
   touch-action: manipulation;
 }
 
+/* Pinned to all four edges so it always fills the screen. (Sizing by 100vh
+   comes up short when the app runs from the iPhone Home Screen, leaving a
+   blank strip at the bottom.) */
 #app {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: var(--vvh, 100dvh);
   max-width: 520px;
   margin: 0 auto;
   background:
@@ -454,6 +460,7 @@ button {
 .setup { padding-bottom: 16px; }
 /* While the keyboard is up, the bar would sit on top of the name being typed. */
 .kb-open .setup-foot { display: none; }
+.kb-open #app { bottom: auto; height: var(--vvh); }
 
 /* ---------- Header buttons ---------- */
 .menu-btn.right { left: auto; right: 10px; display: flex; align-items: center; justify-content: center; }
@@ -677,29 +684,29 @@ button {
 #toast {
   position: fixed;
   left: 50%;
-  /* Sits over the title in the header bar, clear of the scores and the keypad,
-     and narrower than the bar so the corner buttons stay visible. */
-  top: calc(var(--safe-top) + 9px);
-  transform: translate(-50%, -10px);
-  max-width: calc(min(100vw, 520px) - 116px);
+  /* Centered on the screen. Taps go straight through it to the board. */
+  top: 50%;
+  transform: translate(-50%, calc(-50% + 10px));
+  max-width: calc(min(100vw, 520px) - 40px);
   overflow: hidden;
   text-overflow: ellipsis;
   z-index: 20;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.45);
   background: var(--cream);
   color: var(--ink);
   border: 2px solid var(--brass);
   border-radius: 6px;
-  padding: 8px 18px;
+  padding: 12px 22px;
   font-family: var(--numeral);
   font-weight: 600;
-  font-size: 16px;
+  font-size: 19px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s, transform 0.2s;
   white-space: nowrap;
   z-index: 10;
 }
-#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.show { opacity: 1; transform: translate(-50%, -50%); }
 #toast.bad { background: var(--oxblood); color: var(--cream); }
 
 /* Short phones (iPhone SE): tighten the big number. */
