@@ -225,8 +225,6 @@ const actions = {
   },
   mult(v) { app.mult = app.mult === Number(v) ? 1 : Number(v); render(); },
   hit(seg) { throwDart(Number(seg), app.mult); },
-  outer() { throwDart(25, 1); },
-  bull() { throwDart(25, 2); },
   miss() { throwDart(0, 1); },
   endTurn() {
     const g = replay(app.game, app.throws);
@@ -872,9 +870,8 @@ function renderX01(game, g) {
     <div class="pad">
       ${modifierRow()}
       <div class="keys">${nums}</div>
-      <div class="row4">
-        <button class="key" data-act="outer">25</button>
-        <button class="key" data-act="bull">Bull</button>
+      <div class="row3">
+        <button class="key" data-act="hit" data-v="25">Bull ${app.mult === 1 ? 25 : 50}</button>
         <button class="key" data-act="miss">Miss</button>
         <button class="key undo" data-act="undo">↶ Undo</button>
       </div>

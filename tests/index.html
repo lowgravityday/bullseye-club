@@ -71,6 +71,11 @@ test('x01 double out: finishing on a double wins', () => {
   eq(g.winner, 0);
 });
 
+test('x01: single bull scores 25, double bull 50', () => {
+  const g = replay(x01(301), [S(25), BULL, MISS]);
+  eq(g.state.scores[0], 226);
+});
+
 test('x01 double out: bull counts as a double', () => {
   const g = replay(x01(50, true), [BULL]);
   eq(g.winner, 0);
@@ -165,10 +170,10 @@ test('cricket: marks-per-round stats count marks', () => {
 });
 
 // ---- Checkout ----
-test('checkout: 170 is T20 T20 Bull', () => eq(checkout(170, 3, true), ['T20', 'T20', 'Bull']));
+test('checkout: 170 is T20 T20 D-Bull', () => eq(checkout(170, 3, true), ['T20', 'T20', 'D-Bull']));
 test('checkout: 81 is T19 D12', () => eq(checkout(81, 3, true), ['T19', 'D12']));
 test('checkout: 40 is D20', () => eq(checkout(40, 3, true), ['D20']));
-test('checkout: 50 is Bull', () => eq(checkout(50, 1, true), ['Bull']));
+test('checkout: 50 is D-Bull', () => eq(checkout(50, 1, true), ['D-Bull']));
 test('checkout: 169 has no double-out finish', () => eq(checkout(169, 3, true), null));
 test('checkout: 100 with one dart is impossible', () => eq(checkout(100, 1, true), null));
 test('checkout: straight out 180', () => eq(checkout(180, 3, false), ['T20', 'T20', 'T20']));

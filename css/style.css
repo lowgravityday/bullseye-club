@@ -337,7 +337,7 @@ button {
   grid-auto-rows: minmax(44px, 1fr);
   gap: 5px;
 }
-.row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .key {
   min-height: 46px;

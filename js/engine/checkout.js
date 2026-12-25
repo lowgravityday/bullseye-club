@@ -4,8 +4,8 @@ const range = (a, b) => Array.from({ length: a - b + 1 }, (_, i) => a - i);
 const trebles = range(20, 1).map((n) => ({ label: 'T' + n, value: n * 3, double: false }));
 const singles = range(20, 1).map((n) => ({ label: 'S' + n, value: n, double: false }));
 const doubles = range(20, 1).map((n) => ({ label: 'D' + n, value: n * 2, double: true }));
-const bull = { label: 'Bull', value: 50, double: true };
-const outer = { label: '25', value: 25, double: false };
+const bull = { label: 'D-Bull', value: 50, double: true };
+const outer = { label: 'S-Bull', value: 25, double: false };
 
 const SETUP = [...trebles, bull, outer, ...singles, ...doubles];
 const FAVOURITE_DOUBLES = [20, 16, 18, 12, 10, 8, 14, 6, 4, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1];

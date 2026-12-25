@@ -82,6 +82,6 @@ export function replay(config, throws) {
 
 export function dartLabel({ seg, mult }) {
   if (!seg) return 'Miss';
-  if (seg === 25) return mult === 2 ? 'Bull' : '25';
+  if (seg === 25) return mult === 2 ? 'D-Bull' : 'S-Bull';
   return ['', 'S', 'D', 'T'][mult] + seg;
 }
